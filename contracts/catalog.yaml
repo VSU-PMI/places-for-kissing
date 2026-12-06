@@ -1,0 +1,811 @@
+openapi: 3.0.3
+
+info:
+  title: catalog
+  version: 1.0.0
+  description: |
+    Сервис `catalog`: фильмы кинотеатра и справочники жанров и людей (режиссёров и актёров).
+
+    Кто использует:
+
+    - `scheduling` при назначении сеанса проверяет, что фильм в прокате, и берёт его длительность;
+    - веб-клиент показывает экраны администратора и афишу для зрителя.
+
+    Правила:
+
+    - фильмы не удаляются: фильм снимается с проката, и новые сеансы на него не назначаются;
+    - жанр или человека можно удалить, только если они не указаны ни в одном фильме;
+    - названия жанров не повторяются, имена людей могут повторяться.
+
+    Ошибки возвращаются в едином формате `{"error": "КОД", "message": "Описание"}`.
+
+    Права доступа и поля аудита будут добавлены после выбора способа входа.
+
+servers:
+  - url: http://localhost:8000
+    description: Локальный запуск
+
+tags:
+  - name: films
+    description: Фильмы
+  - name: genres
+    description: Справочник жанров
+  - name: people
+    description: Справочник людей — режиссёров и актёров
+
+paths:
+  /api/v1/films:
+    get:
+      tags: [films]
+      operationId: listFilms
+      summary: Список фильмов
+      description: Фильмы упорядочены по названию. Фильтры можно сочетать, фильм должен подходить под все.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Только фильмы с этим статусом.
+          schema:
+            $ref: '#/components/schemas/FilmStatus'
+        - name: genreId
+          in: query
+          required: false
+          description: Только фильмы этого жанра.
+          schema:
+            type: string
+            format: uuid
+        - name: personId
+          in: query
+          required: false
+          description: Только фильмы, где этот человек режиссёр или актёр.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Список фильмов
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Film'
+              examples:
+                films:
+                  $ref: '#/components/examples/FilmList'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: [films]
+      operationId: createFilm
+      summary: Добавить фильм
+      description: Новый фильм получает статус `in_rotation`. Жанры и люди должны уже быть в справочниках.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilmInput'
+            examples:
+              film:
+                $ref: '#/components/examples/FilmInput'
+      responses:
+        '201':
+          description: Фильм добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Film'
+              examples:
+                film:
+                  $ref: '#/components/examples/Film'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/films/{filmId}:
+    parameters:
+      - $ref: '#/components/parameters/FilmId'
+    get:
+      tags: [films]
+      operationId: getFilm
+      summary: Фильм
+      responses:
+        '200':
+          description: Фильм
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Film'
+              examples:
+                film:
+                  $ref: '#/components/examples/Film'
+        '404':
+          $ref: '#/components/responses/FilmNotFound'
+    put:
+      tags: [films]
+      operationId: updateFilm
+      summary: Изменить фильм
+      description: Заменяет все данные фильма, кроме статуса. Статус меняется отдельным запросом.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilmInput'
+            examples:
+              film:
+                $ref: '#/components/examples/FilmInput'
+      responses:
+        '200':
+          description: Фильм изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Film'
+              examples:
+                film:
+                  $ref: '#/components/examples/Film'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '404':
+          $ref: '#/components/responses/FilmNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/films/{filmId}/status:
+    parameters:
+      - $ref: '#/components/parameters/FilmId'
+    put:
+      tags: [films]
+      operationId: changeFilmStatus
+      summary: Снять фильм с проката или вернуть в прокат
+      description: Повторная установка того же статуса не считается ошибкой.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/FilmStatus'
+            examples:
+              withdraw:
+                summary: Снять с проката
+                value:
+                  status: withdrawn
+      responses:
+        '200':
+          description: Статус изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Film'
+              examples:
+                film:
+                  $ref: '#/components/examples/FilmWithdrawn'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '404':
+          $ref: '#/components/responses/FilmNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/genres:
+    get:
+      tags: [genres]
+      operationId: listGenres
+      summary: Список жанров
+      description: Жанры упорядочены по названию.
+      responses:
+        '200':
+          description: Список жанров
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Genre'
+              examples:
+                genres:
+                  $ref: '#/components/examples/GenreList'
+    post:
+      tags: [genres]
+      operationId: createGenre
+      summary: Добавить жанр
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenreInput'
+            examples:
+              genre:
+                $ref: '#/components/examples/GenreInput'
+      responses:
+        '201':
+          description: Жанр добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Genre'
+              examples:
+                genre:
+                  $ref: '#/components/examples/Genre'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '409':
+          $ref: '#/components/responses/GenreAlreadyExists'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/genres/{genreId}:
+    parameters:
+      - $ref: '#/components/parameters/GenreId'
+    put:
+      tags: [genres]
+      operationId: renameGenre
+      summary: Переименовать жанр
+      description: Новое название сразу видно во всех фильмах этого жанра.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenreInput'
+            examples:
+              genre:
+                $ref: '#/components/examples/GenreInput'
+      responses:
+        '200':
+          description: Жанр переименован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Genre'
+              examples:
+                genre:
+                  $ref: '#/components/examples/Genre'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '404':
+          $ref: '#/components/responses/GenreNotFound'
+        '409':
+          $ref: '#/components/responses/GenreAlreadyExists'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: [genres]
+      operationId: deleteGenre
+      summary: Удалить жанр
+      description: Жанр удаляется, только если он не указан ни в одном фильме.
+      responses:
+        '204':
+          description: Жанр удалён
+        '404':
+          $ref: '#/components/responses/GenreNotFound'
+        '409':
+          $ref: '#/components/responses/GenreInUse'
+
+  /api/v1/people:
+    get:
+      tags: [people]
+      operationId: listPeople
+      summary: Список людей
+      description: Люди упорядочены по имени.
+      responses:
+        '200':
+          description: Список людей
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Person'
+              examples:
+                people:
+                  $ref: '#/components/examples/PersonList'
+    post:
+      tags: [people]
+      operationId: createPerson
+      summary: Добавить человека
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonInput'
+            examples:
+              person:
+                $ref: '#/components/examples/PersonInput'
+      responses:
+        '201':
+          description: Человек добавлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Person'
+              examples:
+                person:
+                  $ref: '#/components/examples/Person'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/people/{personId}:
+    parameters:
+      - $ref: '#/components/parameters/PersonId'
+    get:
+      tags: [people]
+      operationId: getPerson
+      summary: Человек
+      description: Фильмы с участием человека — `GET /api/v1/films?personId=...`.
+      responses:
+        '200':
+          description: Человек
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Person'
+              examples:
+                person:
+                  $ref: '#/components/examples/Person'
+        '404':
+          $ref: '#/components/responses/PersonNotFound'
+    put:
+      tags: [people]
+      operationId: updatePerson
+      summary: Изменить имя
+      description: Новое имя сразу видно во всех фильмах с участием человека.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonInput'
+            examples:
+              person:
+                $ref: '#/components/examples/PersonInput'
+      responses:
+        '200':
+          description: Имя изменено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Person'
+              examples:
+                person:
+                  $ref: '#/components/examples/Person'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '404':
+          $ref: '#/components/responses/PersonNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: [people]
+      operationId: deletePerson
+      summary: Удалить человека
+      description: Человек удаляется, только если он не указан ни в одном фильме.
+      responses:
+        '204':
+          description: Человек удалён
+        '404':
+          $ref: '#/components/responses/PersonNotFound'
+        '409':
+          $ref: '#/components/responses/PersonInUse'
+
+components:
+  parameters:
+    FilmId:
+      name: filmId
+      in: path
+      required: true
+      description: Идентификатор фильма. Строка, не похожая на UUID, даёт ошибку `FILM_NOT_FOUND`.
+      schema:
+        type: string
+        format: uuid
+    GenreId:
+      name: genreId
+      in: path
+      required: true
+      description: Идентификатор жанра. Строка, не похожая на UUID, даёт ошибку `GENRE_NOT_FOUND`.
+      schema:
+        type: string
+        format: uuid
+    PersonId:
+      name: personId
+      in: path
+      required: true
+      description: Идентификатор человека. Строка, не похожая на UUID, даёт ошибку `PERSON_NOT_FOUND`.
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    FilmStatus:
+      type: string
+      enum: [in_rotation, withdrawn]
+      description: |
+        - `in_rotation` — в прокате, на фильм назначаются сеансы;
+        - `withdrawn` — снят с проката, новые сеансы на фильм не назначаются.
+
+    AgeRating:
+      type: string
+      enum: ['0+', '6+', '12+', '16+', '18+']
+      description: Возрастное ограничение фильма
+
+    FilmInput:
+      type: object
+      additionalProperties: false
+      required: [title, durationMinutes, description, ageRating, genreIds, directorIds, actorIds]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Название
+        durationMinutes:
+          type: integer
+          minimum: 1
+          maximum: 600
+          description: Длительность в минутах
+        description:
+          type: string
+          maxLength: 10000
+          description: Описание в произвольном формате, может быть пустым
+        ageRating:
+          $ref: '#/components/schemas/AgeRating'
+        genreIds:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: Жанры из справочника, список может быть пустым
+          items:
+            type: string
+            format: uuid
+        directorIds:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: Режиссёры из справочника людей, список может быть пустым
+          items:
+            type: string
+            format: uuid
+        actorIds:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          description: Актёры из справочника людей в порядке титров, список может быть пустым
+          items:
+            type: string
+            format: uuid
+
+    Film:
+      type: object
+      required: [id, title, durationMinutes, description, ageRating, genres, directors, actors, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: Название
+        durationMinutes:
+          type: integer
+          description: Длительность в минутах
+        description:
+          type: string
+          description: Описание в произвольном формате
+        ageRating:
+          $ref: '#/components/schemas/AgeRating'
+        genres:
+          type: array
+          description: Жанры по названию
+          items:
+            $ref: '#/components/schemas/Genre'
+        directors:
+          type: array
+          description: Режиссёры в порядке, заданном при сохранении
+          items:
+            $ref: '#/components/schemas/Person'
+        actors:
+          type: array
+          description: Актёры в порядке титров
+          items:
+            $ref: '#/components/schemas/Person'
+        status:
+          $ref: '#/components/schemas/FilmStatus'
+
+    GenreInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Название жанра, без учёта регистра не повторяется
+
+    Genre:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Название жанра
+
+    PersonInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Имя и фамилия
+
+    Person:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Имя и фамилия
+
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum:
+            - MALFORMED_REQUEST
+            - VALIDATION_FAILED
+            - FILM_NOT_FOUND
+            - GENRE_NOT_FOUND
+            - PERSON_NOT_FOUND
+            - GENRE_ALREADY_EXISTS
+            - GENRE_IN_USE
+            - PERSON_IN_USE
+          description: Код ошибки для программ
+        message:
+          type: string
+          description: Описание ошибки для человека
+
+  examples:
+    FilmInput:
+      summary: Данные фильма
+      value:
+        title: Убить Билла
+        durationMinutes: 111
+        description: Бывшая наёмная убийца выходит из комы и мстит соратникам, которые расстреляли её на собственной свадьбе.
+        ageRating: '18+'
+        genreIds:
+          - 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e01
+          - 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e02
+          - 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e03
+        directorIds:
+          - 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e01
+        actorIds:
+          - 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e02
+          - 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e03
+          - 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e04
+    Film:
+      summary: Фильм в прокате
+      value:
+        id: 0193a5b2-7c41-7d2e-9f10-3b6c2a4e8d01
+        title: Убить Билла
+        durationMinutes: 111
+        description: Бывшая наёмная убийца выходит из комы и мстит соратникам, которые расстреляли её на собственной свадьбе.
+        ageRating: '18+'
+        genres:
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e01
+            name: Боевик
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e02
+            name: Криминал
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e03
+            name: Триллер
+        directors:
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e01
+            name: Квентин Тарантино
+        actors:
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e02
+            name: Ума Турман
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e03
+            name: Люси Лью
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e04
+            name: Вивика А. Фокс
+        status: in_rotation
+    FilmWithdrawn:
+      summary: Фильм снят с проката
+      value:
+        id: 0193a5b2-7c41-7d2e-9f10-3b6c2a4e8d01
+        title: Убить Билла
+        durationMinutes: 111
+        description: Бывшая наёмная убийца выходит из комы и мстит соратникам, которые расстреляли её на собственной свадьбе.
+        ageRating: '18+'
+        genres:
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e01
+            name: Боевик
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e02
+            name: Криминал
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e03
+            name: Триллер
+        directors:
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e01
+            name: Квентин Тарантино
+        actors:
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e02
+            name: Ума Турман
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e03
+            name: Люси Лью
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e04
+            name: Вивика А. Фокс
+        status: withdrawn
+    FilmList:
+      summary: Список из одного фильма
+      value:
+        items:
+          - id: 0193a5b2-7c41-7d2e-9f10-3b6c2a4e8d01
+            title: Убить Билла
+            durationMinutes: 111
+            description: Бывшая наёмная убийца выходит из комы и мстит соратникам, которые расстреляли её на собственной свадьбе.
+            ageRating: '18+'
+            genres:
+              - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e01
+                name: Боевик
+              - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e02
+                name: Криминал
+              - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e03
+                name: Триллер
+            directors:
+              - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e01
+                name: Квентин Тарантино
+            actors:
+              - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e02
+                name: Ума Турман
+              - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e03
+                name: Люси Лью
+              - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e04
+                name: Вивика А. Фокс
+            status: in_rotation
+    GenreInput:
+      summary: Название жанра
+      value:
+        name: Боевик
+    Genre:
+      summary: Жанр
+      value:
+        id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e01
+        name: Боевик
+    GenreList:
+      summary: Справочник жанров
+      value:
+        items:
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e01
+            name: Боевик
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e02
+            name: Криминал
+          - id: 0193a5b0-1a2b-7c3d-8e4f-5a6b7c8d9e03
+            name: Триллер
+    PersonInput:
+      summary: Имя человека
+      value:
+        name: Квентин Тарантино
+    Person:
+      summary: Человек
+      value:
+        id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e01
+        name: Квентин Тарантино
+    PersonList:
+      summary: Справочник людей
+      value:
+        items:
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e04
+            name: Вивика А. Фокс
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e01
+            name: Квентин Тарантино
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e03
+            name: Люси Лью
+          - id: 0193a5b1-2b3c-7d4e-9f50-6a7b8c9d0e02
+            name: Ума Турман
+
+  responses:
+    MalformedRequest:
+      description: Тело запроса не является JSON
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: MALFORMED_REQUEST
+            message: Тело запроса не является JSON
+    ValidationFailed:
+      description: Данные не прошли проверку, в том числе ссылка на жанр или человека, которых нет в справочнике
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: VALIDATION_FAILED
+            message: Длительность фильма должна быть от 1 до 600 минут
+    FilmNotFound:
+      description: Фильм не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: FILM_NOT_FOUND
+            message: Фильм не найден
+    GenreNotFound:
+      description: Жанр не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: GENRE_NOT_FOUND
+            message: Жанр не найден
+    PersonNotFound:
+      description: Человек не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: PERSON_NOT_FOUND
+            message: Человек не найден
+    GenreAlreadyExists:
+      description: Жанр с таким названием уже есть
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: GENRE_ALREADY_EXISTS
+            message: Жанр «Боевик» уже есть
+    GenreInUse:
+      description: Жанр указан в фильмах
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: GENRE_IN_USE
+            message: Жанр указан в фильмах, удалить его нельзя
+    PersonInUse:
+      description: Человек указан в фильмах
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: PERSON_IN_USE
+            message: Человек указан в фильмах, удалить его нельзя
