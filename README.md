@@ -173,9 +173,14 @@
 |---|---|
 | Поднять | `docker compose up -d --build` |
 | Установить зависимости | `docker compose exec catalog-php composer install` |
+| Применить миграции | `docker compose exec catalog-php php bin/console doctrine:migrations:migrate -n` |
+| Создать тестовую базу | `docker compose exec catalog-php php bin/console doctrine:database:create --env=test` |
+| Применить миграции к тестовой базе | `docker compose exec catalog-php php bin/console doctrine:migrations:migrate -n --env=test` |
 | Проверить | `curl http://localhost:8001/health` |
 | Запустить тесты | `docker compose exec catalog-php composer test` |
 | Остановить | `docker compose down` |
+
+Тесты работают с отдельной базой `catalog_test` в том же контейнере `postgres`, её создают один раз.
 
 Контейнер `catalog-php` работает от пользователя с UID 1000, чтобы созданные им файлы принадлежали пользователю машины. При другом UID значение `user` меняется в `docker-compose.yml`.
 
