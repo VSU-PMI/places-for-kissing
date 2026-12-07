@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http;
 
+use App\Domain\Genre\GenreAlreadyExists;
+use App\Domain\Genre\GenreNotFound;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
@@ -22,6 +24,8 @@ final class ApiExceptionListener
     private const array ERRORS = [
         MalformedRequest::class => [Response::HTTP_BAD_REQUEST, 'MALFORMED_REQUEST'],
         ValidationFailed::class => [Response::HTTP_UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED'],
+        GenreNotFound::class => [Response::HTTP_NOT_FOUND, 'GENRE_NOT_FOUND'],
+        GenreAlreadyExists::class => [Response::HTTP_CONFLICT, 'GENRE_ALREADY_EXISTS'],
     ];
 
     public function __invoke(ExceptionEvent $event): void

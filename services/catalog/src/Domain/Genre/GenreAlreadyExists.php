@@ -8,6 +8,6 @@ final class GenreAlreadyExists extends \DomainException
 {
     public function __construct(string $name)
     {
-        parent::__construct(sprintf('Genre "%s" already exists', $name));
+        parent::__construct('Genre already exists: ' . $name);
     }
 }

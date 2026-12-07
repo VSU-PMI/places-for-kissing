@@ -790,7 +790,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: GENRE_ALREADY_EXISTS
-            message: 'Genre "Боевик" already exists'
+            message: 'Genre already exists: Боевик'
     GenreInUse:
       description: Жанр указан в фильмах
       content:
