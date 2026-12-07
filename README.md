@@ -166,7 +166,7 @@
 | Контейнер | Назначение |
 |---|---|
 | `postgres` | PostgreSQL 16, база `catalog` |
-| `catalog-php` | PHP-FPM 8.4 с кодом `services/catalog` |
+| `catalog-php` | PHP-FPM 8.4 с кодом `services/catalog` и контрактами `contracts/` для тестов |
 | `catalog-nginx` | nginx перед `catalog-php`, порт 8001 на машине |
 
 | Действие | Команда |
