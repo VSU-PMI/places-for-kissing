@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: catalog
+      POSTGRES_DB: catalog
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  catalog-php:
+    build: ./deploy/docker/php
+    # Файлы, которые создаёт контейнер (vendor/, var/), принадлежат пользователю хоста.
+    user: "1000:1000"
+    environment:
+      DATABASE_URL: "postgresql://catalog:catalog@postgres:5432/catalog?serverVersion=16&charset=utf8"
+    volumes:
+      - ./services/catalog:/app
+    depends_on:
+      - postgres
+
+  catalog-nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:8001:80"
+    volumes:
+      - ./deploy/docker/nginx/catalog.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./services/catalog/public:/app/public:ro
+    depends_on:
+      - catalog-php
+
+volumes:
+  postgres-data:
