@@ -596,7 +596,7 @@ components:
           description: Код ошибки для программ
         message:
           type: string
-          description: Описание ошибки для человека
+          description: Описание ошибки для человека, на английском
 
   examples:
     FilmInput:
@@ -745,7 +745,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: MALFORMED_REQUEST
-            message: Тело запроса не является JSON
+            message: Request body is not valid JSON
     ValidationFailed:
       description: Данные не прошли проверку, в том числе ссылка на жанр или человека, которых нет в справочнике
       content:
@@ -754,7 +754,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: VALIDATION_FAILED
-            message: Длительность фильма должна быть от 1 до 600 минут
+            message: "durationMinutes: This value should be between 1 and 600."
     FilmNotFound:
       description: Фильм не найден
       content:
@@ -763,7 +763,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: FILM_NOT_FOUND
-            message: Фильм не найден
+            message: Film not found
     GenreNotFound:
       description: Жанр не найден
       content:
@@ -772,7 +772,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: GENRE_NOT_FOUND
-            message: Жанр не найден
+            message: Genre not found
     PersonNotFound:
       description: Человек не найден
       content:
@@ -781,7 +781,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: PERSON_NOT_FOUND
-            message: Человек не найден
+            message: Person not found
     GenreAlreadyExists:
       description: Жанр с таким названием уже есть
       content:
@@ -790,7 +790,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: GENRE_ALREADY_EXISTS
-            message: Жанр «Боевик» уже есть
+            message: 'Genre "Боевик" already exists'
     GenreInUse:
       description: Жанр указан в фильмах
       content:
@@ -799,7 +799,7 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: GENRE_IN_USE
-            message: Жанр указан в фильмах, удалить его нельзя
+            message: Genre is used in films and cannot be deleted
     PersonInUse:
       description: Человек указан в фильмах
       content:
@@ -808,4 +808,4 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: PERSON_IN_USE
-            message: Человек указан в фильмах, удалить его нельзя
+            message: Person is used in films and cannot be deleted
