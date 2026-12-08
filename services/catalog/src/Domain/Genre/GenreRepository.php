@@ -16,6 +16,15 @@ interface GenreRepository
     public function findByName(string $name): ?Genre;
 
     /**
+     * Жанры с этими id; тех, которых нет, в ответе просто не будет.
+     *
+     * @param list<Uuid> $ids
+     *
+     * @return list<Genre> по названию
+     */
+    public function findMany(array $ids): array;
+
+    /**
      * @return list<Genre> жанры по названию
      */
     public function all(): array;

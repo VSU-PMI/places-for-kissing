@@ -7,6 +7,7 @@ namespace App\Infrastructure\Doctrine;
 use App\Domain\Genre\Genre;
 use App\Domain\Genre\GenreAlreadyExists;
 use App\Domain\Genre\GenreRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -26,6 +27,22 @@ final class DoctrineGenreRepository implements GenreRepository
     public function findByName(string $name): ?Genre
     {
         return $this->entityManager->getRepository(Genre::class)->findOneBy(['name' => $name]);
+    }
+
+    public function findMany(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_values($this->entityManager->createQueryBuilder()
+            ->select('genre')
+            ->from(Genre::class, 'genre')
+            ->where('genre.id IN (:ids)')
+            ->orderBy('genre.name', 'ASC')
+            ->setParameter('ids', array_map(static fn (Uuid $id): string => $id->toRfc4122(), $ids), ArrayParameterType::STRING)
+            ->getQuery()
+            ->getResult());
     }
 
     public function all(): array
