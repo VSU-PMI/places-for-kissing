@@ -8,6 +8,8 @@ use App\Domain\Film\Film;
 use App\Domain\Film\FilmPerson;
 use App\Domain\Film\FilmRepository;
 use App\Domain\Film\FilmStatus;
+use App\Domain\Genre\Genre;
+use App\Domain\Person\Person;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Uid\Uuid;
@@ -57,5 +59,33 @@ final class DoctrineFilmRepository implements FilmRepository
     {
         $this->entityManager->persist($film);
         $this->entityManager->flush();
+    }
+
+    public function isGenreUsed(Genre $genre): bool
+    {
+        $usage = $this->entityManager->createQueryBuilder()
+            ->select('film.id')
+            ->from(Film::class, 'film')
+            ->where(':genreId MEMBER OF film.genres')
+            ->setParameter('genreId', $genre->id(), UuidType::NAME)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $usage !== null;
+    }
+
+    public function isPersonUsed(Person $person): bool
+    {
+        $usage = $this->entityManager->createQueryBuilder()
+            ->select('IDENTITY(participant.film)')
+            ->from(FilmPerson::class, 'participant')
+            ->where('IDENTITY(participant.person) = :personId')
+            ->setParameter('personId', $person->id(), UuidType::NAME)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $usage !== null;
     }
 }

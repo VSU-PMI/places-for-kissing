@@ -106,6 +106,27 @@ final class DoctrineFilmRepositoryTest extends KernelTestCase
         self::assertSame(['Боевик', 'Драма'], self::names($found[0]->genres()));
     }
 
+    /**
+     * Проверяется напрямую: в API ошибку здесь скрыла бы страховка внешними ключами при удалении.
+     */
+    public function testTellsWhetherGenreOrPersonIsUsedInFilms(): void
+    {
+        $action = $this->genre('Боевик');
+        $drama = $this->genre('Драма');
+        $tarantino = $this->person('Квентин Тарантино');
+        $thurman = $this->person('Ума Турман');
+        $tautou = $this->person('Одри Тоту');
+        $film = $this->film('Убить Билла', [$action], [$tarantino], [$thurman]);
+        $film->changeStatus(FilmStatus::Withdrawn);
+        $this->films->save($film);
+
+        self::assertTrue($this->films->isGenreUsed($action));
+        self::assertFalse($this->films->isGenreUsed($drama));
+        self::assertTrue($this->films->isPersonUsed($tarantino), 'режиссёр');
+        self::assertTrue($this->films->isPersonUsed($thurman), 'актриса');
+        self::assertFalse($this->films->isPersonUsed($tautou));
+    }
+
     private function genre(string $name): Genre
     {
         $genre = new Genre(Uuid::v7(), $name);

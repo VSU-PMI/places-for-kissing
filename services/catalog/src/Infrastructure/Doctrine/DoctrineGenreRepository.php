@@ -6,8 +6,10 @@ namespace App\Infrastructure\Doctrine;
 
 use App\Domain\Genre\Genre;
 use App\Domain\Genre\GenreAlreadyExists;
+use App\Domain\Genre\GenreInUse;
 use App\Domain\Genre\GenreRepository;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -65,6 +67,12 @@ final class DoctrineGenreRepository implements GenreRepository
     public function remove(Genre $genre): void
     {
         $this->entityManager->remove($genre);
-        $this->entityManager->flush();
+
+        try {
+            $this->entityManager->flush();
+        } catch (ForeignKeyConstraintViolationException) {
+            // Жанр успели указать в фильме между проверкой и удалением: удалить его не дал внешний ключ film_genre.
+            throw new GenreInUse();
+        }
     }
 }

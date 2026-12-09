@@ -7,7 +7,9 @@ namespace App\Infrastructure\Http;
 use App\Application\FilmReferences\UnknownFilmReference;
 use App\Domain\Film\FilmNotFound;
 use App\Domain\Genre\GenreAlreadyExists;
+use App\Domain\Genre\GenreInUse;
 use App\Domain\Genre\GenreNotFound;
+use App\Domain\Person\PersonInUse;
 use App\Domain\Person\PersonNotFound;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,7 +34,9 @@ final class ApiExceptionListener
         FilmNotFound::class => [Response::HTTP_NOT_FOUND, 'FILM_NOT_FOUND'],
         GenreNotFound::class => [Response::HTTP_NOT_FOUND, 'GENRE_NOT_FOUND'],
         GenreAlreadyExists::class => [Response::HTTP_CONFLICT, 'GENRE_ALREADY_EXISTS'],
+        GenreInUse::class => [Response::HTTP_CONFLICT, 'GENRE_IN_USE'],
         PersonNotFound::class => [Response::HTTP_NOT_FOUND, 'PERSON_NOT_FOUND'],
+        PersonInUse::class => [Response::HTTP_CONFLICT, 'PERSON_IN_USE'],
     ];
 
     public function __invoke(ExceptionEvent $event): void

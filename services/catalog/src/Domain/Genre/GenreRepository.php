@@ -34,5 +34,8 @@ interface GenreRepository
      */
     public function save(Genre $genre): void;
 
+    /**
+     * @throws GenreInUse если жанр указан в фильме
+     */
     public function remove(Genre $genre): void;
 }

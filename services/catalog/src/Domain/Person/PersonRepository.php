@@ -26,5 +26,8 @@ interface PersonRepository
 
     public function save(Person $person): void;
 
+    /**
+     * @throws PersonInUse если человек указан в фильме
+     */
     public function remove(Person $person): void;
 }

@@ -191,11 +191,90 @@ final class PersonControllerTest extends ApiTestCase
         self::assertSame(404, $response->getStatusCode());
     }
 
+    #[DataProvider('roles')]
+    public function testRejectsDeletingPersonUsedInFilm(string $field): void
+    {
+        $id = $this->createPerson('Квентин Тарантино');
+        $this->createFilm([$field => [$id]]);
+
+        $response = $this->request('DELETE', '/api/v1/people/' . $id);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(
+            ['error' => 'PERSON_IN_USE', 'message' => 'Person is used in films and cannot be deleted'],
+            $this->responseBody(),
+        );
+        $this->request('GET', '/api/v1/people');
+        self::assertSame([$id], array_column($this->responseBody()['items'], 'id'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function roles(): iterable
+    {
+        yield 'director' => ['directorIds'];
+        yield 'actor' => ['actorIds'];
+    }
+
+    public function testPersonOfWithdrawnFilmIsStillInUse(): void
+    {
+        $id = $this->createPerson('Квентин Тарантино');
+        $filmId = $this->createFilm(['actorIds' => [$id]]);
+        $this->request('PUT', '/api/v1/films/' . $filmId . '/status', ['status' => 'withdrawn']);
+
+        $response = $this->request('DELETE', '/api/v1/people/' . $id);
+
+        self::assertSame(409, $response->getStatusCode());
+    }
+
+    public function testDeletesPersonOnceNoFilmUsesThem(): void
+    {
+        $id = $this->createPerson('Квентин Тарантино');
+        $filmId = $this->createFilm(['directorIds' => [$id], 'actorIds' => [$id]]);
+        $this->request('PUT', '/api/v1/films/' . $filmId, self::filmInput([]));
+
+        $response = $this->request('DELETE', '/api/v1/people/' . $id);
+
+        self::assertSame(204, $response->getStatusCode());
+    }
+
     private function createPerson(string $name): string
     {
         $response = $this->request('POST', '/api/v1/people', ['name' => $name]);
         self::assertSame(201, $response->getStatusCode());
 
         return $this->responseBody()['id'];
+    }
+
+    /**
+     * @param array{directorIds?: list<string>, actorIds?: list<string>} $people
+     */
+    private function createFilm(array $people): string
+    {
+        $response = $this->request('POST', '/api/v1/films', self::filmInput($people));
+        self::assertSame(201, $response->getStatusCode());
+
+        return $this->responseBody()['id'];
+    }
+
+    /**
+     * Данные фильма без жанров; режиссёры и актёры — из $people.
+     *
+     * @param array{directorIds?: list<string>, actorIds?: list<string>} $people
+     *
+     * @return array<string, mixed>
+     */
+    private static function filmInput(array $people): array
+    {
+        return array_replace([
+            'title' => 'Убить Билла',
+            'durationMinutes' => 111,
+            'description' => '',
+            'ageRating' => '18+',
+            'genreIds' => [],
+            'directorIds' => [],
+            'actorIds' => [],
+        ], $people);
     }
 }
