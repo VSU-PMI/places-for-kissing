@@ -16,6 +16,8 @@ services:
       DATABASE_URL: "postgresql://catalog:catalog@postgres:5432/catalog?serverVersion=16&charset=utf8"
     volumes:
       - ./services/catalog:/app
+      # Интеграционные тесты сверяют ответы с contracts/catalog.yaml.
+      - ./contracts:/contracts:ro
     depends_on:
       - postgres
 

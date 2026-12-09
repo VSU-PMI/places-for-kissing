@@ -6,7 +6,7 @@
 
 ## Текущее состояние
 
-В репозитории находятся ТЗ, этот файл и каталоги принятой структуры. В `services/catalog` лежит каркас сервиса: Symfony 7.4, три слоя, адрес проверки `/health` и тест для него. В `contracts/catalog.yaml` описан API фильмов и справочников жанров и людей. Для локального запуска есть базовый `docker-compose.yml`. Остальные сервисы, фронтенд, Helm-чарты и CI-пайплайн не начаты.
+В репозитории находятся ТЗ, этот файл и каталоги принятой структуры. В `contracts/catalog.yaml` описан API фильмов и справочников жанров и людей. В `services/catalog` из него реализован справочник жанров `/api/v1/genres`, адреса людей и фильмов ещё не реализованы. Для локального запуска есть базовый `docker-compose.yml`. Остальные сервисы, фронтенд, Helm-чарты и CI-пайплайн не начаты.
 
 ## Команда
 
@@ -44,7 +44,7 @@
 |---|---|---|
 | `docs/` | Документы проекта | ТЗ |
 | `contracts/` | Описания API сервисов в формате OpenAPI и описание событий | `catalog.yaml` |
-| `services/` | Сервисы бэкенда, отдельный каталог на каждый сервис: `catalog/`, `scheduling/`, `sales/` | в `catalog/` каркас сервиса, остальные пусты |
+| `services/` | Сервисы бэкенда, отдельный каталог на каждый сервис: `catalog/`, `scheduling/`, `sales/` | в `catalog/` справочник жанров, остальные пусты |
 | `packages/` | Общий для сервисов PHP-код, подключается к сервисам как локальные composer-пакеты | пусто |
 | `frontend/` | Веб-клиент на React | пусто |
 | `deploy/` | Сборка и развёртывание | `docker/`: образ PHP-FPM и настройка nginx для локального запуска |
@@ -166,16 +166,21 @@
 | Контейнер | Назначение |
 |---|---|
 | `postgres` | PostgreSQL 16, база `catalog` |
-| `catalog-php` | PHP-FPM 8.4 с кодом `services/catalog` |
+| `catalog-php` | PHP-FPM 8.4 с кодом `services/catalog` и контрактами `contracts/` для тестов |
 | `catalog-nginx` | nginx перед `catalog-php`, порт 8001 на машине |
 
 | Действие | Команда |
 |---|---|
 | Поднять | `docker compose up -d --build` |
 | Установить зависимости | `docker compose exec catalog-php composer install` |
+| Применить миграции | `docker compose exec catalog-php php bin/console doctrine:migrations:migrate -n` |
+| Создать тестовую базу | `docker compose exec catalog-php php bin/console doctrine:database:create --env=test` |
+| Применить миграции к тестовой базе | `docker compose exec catalog-php php bin/console doctrine:migrations:migrate -n --env=test` |
 | Проверить | `curl http://localhost:8001/health` |
 | Запустить тесты | `docker compose exec catalog-php composer test` |
 | Остановить | `docker compose down` |
+
+Тесты работают с отдельной базой `catalog_test` в том же контейнере `postgres`, её создают один раз.
 
 Контейнер `catalog-php` работает от пользователя с UID 1000, чтобы созданные им файлы принадлежали пользователю машины. При другом UID значение `user` меняется в `docker-compose.yml`.
 
