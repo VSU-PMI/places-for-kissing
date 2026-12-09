@@ -194,11 +194,80 @@ final class GenreControllerTest extends ApiTestCase
         self::assertSame(404, $response->getStatusCode());
     }
 
+    public function testRejectsDeletingGenreUsedInFilm(): void
+    {
+        $id = $this->createGenre('Боевик');
+        $this->createFilm([$id]);
+
+        $response = $this->request('DELETE', '/api/v1/genres/' . $id);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(
+            ['error' => 'GENRE_IN_USE', 'message' => 'Genre is used in films and cannot be deleted'],
+            $this->responseBody(),
+        );
+        $this->request('GET', '/api/v1/genres');
+        self::assertSame([$id], array_column($this->responseBody()['items'], 'id'));
+    }
+
+    public function testGenreOfWithdrawnFilmIsStillInUse(): void
+    {
+        $id = $this->createGenre('Боевик');
+        $filmId = $this->createFilm([$id]);
+        $this->request('PUT', '/api/v1/films/' . $filmId . '/status', ['status' => 'withdrawn']);
+
+        $response = $this->request('DELETE', '/api/v1/genres/' . $id);
+
+        self::assertSame(409, $response->getStatusCode());
+    }
+
+    public function testDeletesGenreOnceNoFilmUsesIt(): void
+    {
+        $id = $this->createGenre('Боевик');
+        $filmId = $this->createFilm([$id]);
+        $this->request('PUT', '/api/v1/films/' . $filmId, self::filmInput([]));
+
+        $response = $this->request('DELETE', '/api/v1/genres/' . $id);
+
+        self::assertSame(204, $response->getStatusCode());
+    }
+
     private function createGenre(string $name): string
     {
         $response = $this->request('POST', '/api/v1/genres', ['name' => $name]);
         self::assertSame(201, $response->getStatusCode());
 
         return $this->responseBody()['id'];
+    }
+
+    /**
+     * @param list<string> $genreIds
+     */
+    private function createFilm(array $genreIds): string
+    {
+        $response = $this->request('POST', '/api/v1/films', self::filmInput($genreIds));
+        self::assertSame(201, $response->getStatusCode());
+
+        return $this->responseBody()['id'];
+    }
+
+    /**
+     * Данные фильма с этими жанрами, без людей.
+     *
+     * @param list<string> $genreIds
+     *
+     * @return array<string, mixed>
+     */
+    private static function filmInput(array $genreIds): array
+    {
+        return [
+            'title' => 'Убить Билла',
+            'durationMinutes' => 111,
+            'description' => '',
+            'ageRating' => '18+',
+            'genreIds' => $genreIds,
+            'directorIds' => [],
+            'actorIds' => [],
+        ];
     }
 }

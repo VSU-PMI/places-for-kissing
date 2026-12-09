@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Doctrine;
 
 use App\Domain\Person\Person;
+use App\Domain\Person\PersonInUse;
 use App\Domain\Person\PersonRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -19,6 +22,21 @@ final class DoctrinePersonRepository implements PersonRepository
     public function find(Uuid $id): ?Person
     {
         return $this->entityManager->find(Person::class, $id);
+    }
+
+    public function findMany(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_values($this->entityManager->createQueryBuilder()
+            ->select('person')
+            ->from(Person::class, 'person')
+            ->where('person.id IN (:ids)')
+            ->setParameter('ids', array_map(static fn (Uuid $id): string => $id->toRfc4122(), $ids), ArrayParameterType::STRING)
+            ->getQuery()
+            ->getResult());
     }
 
     public function all(): array
@@ -36,6 +54,12 @@ final class DoctrinePersonRepository implements PersonRepository
     public function remove(Person $person): void
     {
         $this->entityManager->remove($person);
-        $this->entityManager->flush();
+
+        try {
+            $this->entityManager->flush();
+        } catch (ForeignKeyConstraintViolationException) {
+            // Человека успели указать в фильме между проверкой и удалением: удалить его не дал внешний ключ film_person.
+            throw new PersonInUse();
+        }
     }
 }
