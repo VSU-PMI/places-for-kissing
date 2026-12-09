@@ -29,5 +29,37 @@ services:
     depends_on:
       - catalog-php
 
+  sales-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sales
+      POSTGRES_PASSWORD: sales
+      POSTGRES_DB: sales
+    volumes:
+      - sales-postgres-data:/var/lib/postgresql/data
+
+  sales-php:
+    build: ./deploy/docker/php
+    user: "1000:1000"
+    environment:
+      DATABASE_URL: "postgresql://sales:sales@sales-postgres:5432/sales?serverVersion=16&charset=utf8"
+    volumes:
+      - ./services/sales:/app
+      # Интеграционные тесты сверяют ответы с contracts/sales.yaml.
+      - ./contracts:/contracts:ro
+    depends_on:
+      - sales-postgres
+
+  sales-nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:8003:80"
+    volumes:
+      - ./deploy/docker/nginx/sales.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./services/sales/public:/app/public:ro
+    depends_on:
+      - sales-php
+
 volumes:
   postgres-data:
+  sales-postgres-data:
