@@ -1,0 +1,543 @@
+openapi: 3.0.3
+info:
+  title: sales
+  version: 1.0.0
+  description: |-
+    Сервис `sales`: брони и продажа билетов на сеансы.
+
+    Кто использует: веб-клиент (зритель и кассир).
+
+    Правила:
+
+    - место на сеансе нельзя занять дважды;
+    - место определяется рядом и номером в ряду;
+    - цена фиксируется в билете в момент брони или продажи;
+    - после начала сеанса бронь, продажа и оплата закрыты.
+
+    Ошибки возвращаются в формате `{"error": "КОД", "message": "Описание"}`. Поля аудита будут добавлены вместе с общим модулем.
+servers:
+- url: http://localhost:8003
+  description: Локальный запуск
+tags:
+- name: seats
+  description: Места на сеансе
+- name: bookings
+  description: Брони
+- name: sales
+  description: Продажа в кассе
+paths:
+  /api/v1/sessions/{sessionId}/seats:
+    parameters:
+    - name: sessionId
+      in: path
+      required: true
+      description: Сеанс из `scheduling`
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - seats
+      operationId: listSessionSeats
+      summary: Схема мест сеанса со статусами
+      description: Доступно без входа. Просроченная бронь показывается как `free`.
+      responses:
+        '200':
+          description: Все места зала
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSeats'
+        '404':
+          $ref: '#/components/responses/SessionNotFound'
+        '503':
+          $ref: '#/components/responses/SchedulingUnavailable'
+  /api/v1/bookings:
+    post:
+      tags:
+      - bookings
+      operationId: createBooking
+      summary: Забронировать места (зритель)
+      description: Бронируются все места или ни одного. Бронь действует 15 минут (настраивается).
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/UserRole'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeatsRequest'
+      responses:
+        '201':
+          description: Бронь создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/SessionNotFound'
+        '409':
+          $ref: '#/components/responses/SeatsUnavailable'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          $ref: '#/components/responses/SchedulingUnavailable'
+    get:
+      tags:
+      - bookings
+      operationId: findBookings
+      summary: Найти бронь по коду (кассир)
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/UserRole'
+      - name: code
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Пустой список, если брони нет
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/bookings/{bookingId}:
+    parameters:
+    - name: bookingId
+      in: path
+      required: true
+      description: Бронь
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - bookings
+      operationId: getBooking
+      summary: Бронь
+      description: Зритель видит только свои брони, кассир любые.
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/UserRole'
+      responses:
+        '200':
+          description: Бронь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BookingNotFound'
+    delete:
+      tags:
+      - bookings
+      operationId: cancelBooking
+      summary: Отменить неоплаченную бронь
+      description: 'Повторная отмена не считается ошибкой. Оплаченную бронь отменить нельзя: возврата билетов нет.'
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/UserRole'
+      responses:
+        '204':
+          description: Бронь отменена, места свободны
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BookingNotFound'
+        '409':
+          $ref: '#/components/responses/BookingNotCancellable'
+  /api/v1/bookings/{bookingId}/payment:
+    parameters:
+    - name: bookingId
+      in: path
+      required: true
+      description: Бронь
+      schema:
+        type: string
+        format: uuid
+    post:
+      tags:
+      - bookings
+      operationId: payBooking
+      summary: Оплатить бронь
+      description: Оплата имитируется. Зритель платит за свою бронь, кассир за любую. Повторная оплата возвращает
+        ту же бронь.
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/UserRole'
+      responses:
+        '200':
+          description: Билеты проданы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BookingNotFound'
+        '409':
+          $ref: '#/components/responses/BookingNotPayable'
+  /api/v1/sales:
+    post:
+      tags:
+      - sales
+      operationId: sellSeats
+      summary: Продать места в кассе (кассир)
+      description: 'Без временной брони: сразу `paid`. Продаются все места или ни одного.'
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/UserRole'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeatsRequest'
+      responses:
+        '201':
+          description: Билеты проданы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/SessionNotFound'
+        '409':
+          $ref: '#/components/responses/SeatsUnavailable'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          $ref: '#/components/responses/SchedulingUnavailable'
+components:
+  parameters:
+    UserId:
+      name: X-User-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Временная замена входа, только для разработки.
+    UserRole:
+      name: X-User-Role
+      in: header
+      required: true
+      schema:
+        type: string
+        enum:
+        - viewer
+        - cashier
+      description: Временная замена входа, только для разработки.
+  schemas:
+    Seat:
+      type: object
+      additionalProperties: false
+      required:
+      - row
+      - number
+      properties:
+        row:
+          type: integer
+          minimum: 1
+        number:
+          type: integer
+          minimum: 1
+    SeatState:
+      type: object
+      additionalProperties: false
+      required:
+      - row
+      - number
+      - status
+      properties:
+        row:
+          type: integer
+          minimum: 1
+        number:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum:
+          - free
+          - held
+          - sold
+    SessionSeats:
+      type: object
+      additionalProperties: false
+      required:
+      - sessionId
+      - startsAt
+      - price
+      - items
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        price:
+          type: integer
+          minimum: 0
+          description: Копейки
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatState'
+          description: По ряду, затем по номеру
+    SeatsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - sessionId
+      - seats
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Seat'
+    Ticket:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - row
+      - number
+      - price
+      properties:
+        id:
+          type: string
+          format: uuid
+        row:
+          type: integer
+          minimum: 1
+        number:
+          type: integer
+          minimum: 1
+        price:
+          type: integer
+          minimum: 0
+          description: Копейки
+    Booking:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - code
+      - sessionId
+      - status
+      - expiresAt
+      - totalPrice
+      - tickets
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: Короткий код, который зритель называет в кассе
+          example: K7M2QX
+        sessionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - held
+          - paid
+          - cancelled
+          - expired
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: '`null` у оплаченной брони'
+        totalPrice:
+          type: integer
+          minimum: 0
+          description: Копейки
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+          description: Действительны как билеты только при `paid`
+        createdAt:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+      - error
+      - message
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+  responses:
+    MalformedRequest:
+      description: Тело не является JSON-объектом
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            MALFORMED_REQUEST:
+              value:
+                error: MALFORMED_REQUEST
+                message: Request body is not valid JSON
+    ValidationFailed:
+      description: Данные не прошли проверку
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            VALIDATION_FAILED:
+              value:
+                error: VALIDATION_FAILED
+                message: 'seats: This collection should contain 1 element or more.'
+            SEAT_NOT_FOUND:
+              value:
+                error: SEAT_NOT_FOUND
+                message: Seat does not exist in this hall
+    Unauthorized:
+      description: Нет пользователя или роли
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            UNAUTHORIZED:
+              value:
+                error: UNAUTHORIZED
+                message: Authentication required
+    Forbidden:
+      description: Роли это действие недоступно
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            FORBIDDEN:
+              value:
+                error: FORBIDDEN
+                message: Access denied
+    SessionNotFound:
+      description: Сеанса нет
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            SESSION_NOT_FOUND:
+              value:
+                error: SESSION_NOT_FOUND
+                message: Session not found
+    BookingNotFound:
+      description: Брони нет или она чужая
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            BOOKING_NOT_FOUND:
+              value:
+                error: BOOKING_NOT_FOUND
+                message: Booking not found
+    SeatsUnavailable:
+      description: Места продать нельзя
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            SEAT_ALREADY_TAKEN:
+              value:
+                error: SEAT_ALREADY_TAKEN
+                message: Seat is already taken
+            SESSION_ALREADY_STARTED:
+              value:
+                error: SESSION_ALREADY_STARTED
+                message: Session has already started
+    BookingNotPayable:
+      description: Бронь оплатить нельзя
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            BOOKING_EXPIRED:
+              value:
+                error: BOOKING_EXPIRED
+                message: Booking has expired
+            BOOKING_CANCELLED:
+              value:
+                error: BOOKING_CANCELLED
+                message: Booking is cancelled
+            SESSION_ALREADY_STARTED:
+              value:
+                error: SESSION_ALREADY_STARTED
+                message: Session has already started
+    BookingNotCancellable:
+      description: Бронь уже оплачена
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            BOOKING_ALREADY_PAID:
+              value:
+                error: BOOKING_ALREADY_PAID
+                message: Booking is already paid
+    SchedulingUnavailable:
+      description: Сервис `scheduling` не отвечает
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            SCHEDULING_UNAVAILABLE:
+              value:
+                error: SCHEDULING_UNAVAILABLE
+                message: Scheduling service is unavailable
