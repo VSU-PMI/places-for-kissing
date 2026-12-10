@@ -4,27 +4,29 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http;
 
+use App\Application\CancelBooking\CancelBooking;
+use App\Application\CancelBooking\CancelBookingHandler;
 use App\Application\CreateBooking\CreateBooking;
 use App\Application\CreateBooking\CreateBookingHandler;
-use App\Domain\Booking\Booking;
-use App\Domain\Booking\Ticket;
-use App\Domain\Session\Seat;
+use App\Application\FindBookingByCode\FindBookingByCodeHandler;
+use App\Application\GetBooking\GetBooking;
+use App\Application\GetBooking\GetBookingHandler;
+use App\Application\PayBooking\PayBooking;
+use App\Application\PayBooking\PayBookingHandler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Брони: пока только операция createBooking из contracts/sales.yaml.
+ * Брони: операции createBooking, findBookings, getBooking, cancelBooking, payBooking из contracts/sales.yaml.
  */
 #[Route('/api/v1/bookings', name: 'booking_')]
 final readonly class BookingController
 {
-    private const int MAX_SEATS = 10;
-
     public function __construct(
         private JsonRequest $jsonRequest,
+        private SeatsRequest $seatsRequest,
         private CurrentUser $currentUser,
     ) {
     }
@@ -33,70 +35,49 @@ final readonly class BookingController
     public function create(Request $request, CreateBookingHandler $createBooking): Response
     {
         $userId = $this->currentUser->requireRole($request, 'viewer');
+        [$sessionId, $seats] = $this->seatsRequest->read($request);
 
-        $body = $this->jsonRequest->decode($request, new Assert\Collection(fields: [
-            'sessionId' => new Assert\Sequentially([new Assert\Type('string'), new Assert\NotBlank(), new Assert\Uuid(strict: false)]),
-            'seats' => new Assert\Sequentially([
-                new Assert\Type('array'),
-                new Assert\Count(min: 1, max: self::MAX_SEATS),
-                new Assert\All([new Assert\Type(\stdClass::class)]),
-            ]),
+        return new ApiJsonResponse(
+            BookingResponse::toArray($createBooking(new CreateBooking($userId, $sessionId, $seats))),
+            Response::HTTP_CREATED,
+        );
+    }
+
+    #[Route('', name: 'find', methods: ['GET'])]
+    public function find(Request $request, FindBookingByCodeHandler $findByCode): Response
+    {
+        $this->currentUser->requireRole($request, 'cashier');
+        $this->jsonRequest->validate(['code' => $request->query->get('code')], new Assert\Collection(fields: [
+            'code' => new Assert\Sequentially([new Assert\Type('string'), new Assert\NotBlank(normalizer: 'trim')]),
         ]));
 
-        $booking = $createBooking(new CreateBooking(
-            $userId,
-            Uuid::fromString($body['sessionId']),
-            $this->readSeats($body['seats']),
-        ));
+        $booking = $findByCode((string) $request->query->get('code'));
 
-        return new ApiJsonResponse(self::toArray($booking), Response::HTTP_CREATED);
+        return new ApiJsonResponse(['items' => $booking === null ? [] : [BookingResponse::toArray($booking)]]);
     }
 
-    /**
-     * @param list<\stdClass> $items
-     *
-     * @return list<Seat>
-     */
-    private function readSeats(array $items): array
+    #[Route('/{bookingId}', name: 'get', methods: ['GET'])]
+    public function get(string $bookingId, Request $request, GetBookingHandler $getBooking): Response
     {
-        $positive = new Assert\Sequentially([new Assert\NotNull(), new Assert\Type('int'), new Assert\Positive()]);
+        $actor = $this->currentUser->authenticate($request);
 
-        $seats = [];
-        foreach ($items as $item) {
-            $data = get_object_vars($item);
-            $this->jsonRequest->validate($data, new Assert\Collection(fields: ['row' => $positive, 'number' => $positive]));
-
-            $seat = new Seat($data['row'], $data['number']);
-            if (isset($seats[$seat->key()])) {
-                throw new ValidationFailed('seats: Seats must be unique.');
-            }
-            $seats[$seat->key()] = $seat;
-        }
-
-        return array_values($seats);
+        return new ApiJsonResponse(BookingResponse::toArray($getBooking(new GetBooking($bookingId, $actor->ownerFilter()))));
     }
 
-    /**
-     * Бронь по схеме Booking.
-     *
-     * @return array<string, mixed>
-     */
-    private static function toArray(Booking $booking): array
+    #[Route('/{bookingId}', name: 'cancel', methods: ['DELETE'])]
+    public function cancel(string $bookingId, Request $request, CancelBookingHandler $cancelBooking): Response
     {
-        return [
-            'id' => $booking->id()->toRfc4122(),
-            'code' => $booking->code(),
-            'sessionId' => $booking->sessionId()->toRfc4122(),
-            'status' => $booking->status()->value,
-            'expiresAt' => $booking->expiresAt()?->format('Y-m-d\TH:i:s\Z'),
-            'totalPrice' => $booking->totalPrice(),
-            'tickets' => array_map(static fn (Ticket $ticket): array => [
-                'id' => $ticket->id()->toRfc4122(),
-                'row' => $ticket->row(),
-                'number' => $ticket->number(),
-                'price' => $ticket->price(),
-            ], $booking->tickets()),
-            'createdAt' => $booking->createdAt()->format('Y-m-d\TH:i:s\Z'),
-        ];
+        $actor = $this->currentUser->authenticate($request);
+        $cancelBooking(new CancelBooking($bookingId, $actor->ownerFilter()));
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
+    }
+
+    #[Route('/{bookingId}/payment', name: 'pay', methods: ['POST'])]
+    public function pay(string $bookingId, Request $request, PayBookingHandler $payBooking): Response
+    {
+        $actor = $this->currentUser->authenticate($request);
+
+        return new ApiJsonResponse(BookingResponse::toArray($payBooking(new PayBooking($bookingId, $actor->ownerFilter()))));
     }
 }

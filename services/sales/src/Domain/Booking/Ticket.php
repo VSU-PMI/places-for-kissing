@@ -63,6 +63,14 @@ class Ticket
         return $this->id;
     }
 
+    /**
+     * Освобождает место: оно снова может быть продано.
+     */
+    public function release(): void
+    {
+        $this->released = true;
+    }
+
     public function row(): int
     {
         return $this->row;

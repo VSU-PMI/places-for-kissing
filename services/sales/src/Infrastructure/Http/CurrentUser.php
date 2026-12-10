@@ -22,20 +22,30 @@ final readonly class CurrentUser
 
     /**
      * @throws Unauthorized
+     */
+    public function authenticate(Request $request): Actor
+    {
+        $id = (string) $request->headers->get('X-User-Id');
+        $role = $request->headers->get('X-User-Role');
+
+        if ($this->environment === 'prod' || !Uuid::isValid($id) || !in_array($role, ['viewer', 'cashier'], true)) {
+            throw new Unauthorized();
+        }
+
+        return new Actor(Uuid::fromString($id), $role);
+    }
+
+    /**
+     * @throws Unauthorized
      * @throws Forbidden    если роль другая
      */
     public function requireRole(Request $request, string $role): Uuid
     {
-        $id = (string) $request->headers->get('X-User-Id');
-        $actual = $request->headers->get('X-User-Role');
-
-        if ($this->environment === 'prod' || !Uuid::isValid($id) || !in_array($actual, ['viewer', 'cashier'], true)) {
-            throw new Unauthorized();
-        }
-        if ($actual !== $role) {
+        $actor = $this->authenticate($request);
+        if ($actor->role !== $role) {
             throw new Forbidden();
         }
 
-        return Uuid::fromString($id);
+        return $actor->id;
     }
 }

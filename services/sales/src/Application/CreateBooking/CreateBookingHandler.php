@@ -52,7 +52,7 @@ final readonly class CreateBookingHandler
             $command->seats,
             $session->price,
             $now,
-            $now->modify(sprintf('+%d minutes', $this->ttlMinutes)),
+            $command->paid ? null : $now->modify(sprintf('+%d minutes', $this->ttlMinutes)),
         );
         // Занятость мест здесь не проверяется заранее: это делает база при сохранении.
         $this->bookings->add($booking);

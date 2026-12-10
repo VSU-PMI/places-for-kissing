@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Infrastructure\Doctrine;
 
 use App\Domain\Booking\Booking;
+use App\Domain\Booking\BookingNotFound;
 use App\Domain\Booking\BookingRepository;
 use App\Domain\Booking\BookingStatus;
 use App\Domain\Booking\SeatAlreadyTaken;
 use App\Domain\Booking\Ticket;
 use App\Domain\Session\Seat;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -35,6 +37,27 @@ final readonly class DoctrineBookingRepository implements BookingRepository
 
             throw new SeatAlreadyTaken();
         }
+    }
+
+    public function find(Uuid $id): ?Booking
+    {
+        return $this->entityManager->find(Booking::class, $id);
+    }
+
+    public function findByCode(string $code): ?Booking
+    {
+        return $this->entityManager->getRepository(Booking::class)->findOneBy(['code' => $code]);
+    }
+
+    public function modify(Uuid $id, callable $change): Booking
+    {
+        return $this->entityManager->wrapInTransaction(function () use ($id, $change): Booking {
+            $booking = $this->entityManager->find(Booking::class, $id, LockMode::PESSIMISTIC_WRITE)
+                ?? throw new BookingNotFound();
+            $change($booking);
+
+            return $booking;
+        });
     }
 
     public function occupiedSeats(Uuid $sessionId, \DateTimeImmutable $now): array
