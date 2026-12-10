@@ -10,6 +10,9 @@ parameters:
     # Сколько минут место держится за неоплаченной бронью.
     app.booking_ttl_minutes: 15
 
+    # Каталог выгрузок app:export, если не передан --dir.
+    env(EXPORT_DIR): '%kernel.project_dir%/var/export'
+
 services:
     # default configuration for services in *this* file
     _defaults:

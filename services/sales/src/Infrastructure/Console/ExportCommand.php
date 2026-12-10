@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Console;
+
+use App\Infrastructure\Backup\DatabaseBackup;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+
+/**
+ * Выгружает все данные сервиса в файл sales-ГГГГ-ММ-ДД.json. Повторная выгрузка в тот же день заменяет файл.
+ * Каталог по умолчанию задаёт переменная окружения EXPORT_DIR.
+ */
+#[AsCommand(name: 'app:export', description: 'Выгрузить данные сервиса в JSON-файл')]
+final class ExportCommand extends Command
+{
+    public function __construct(
+        private readonly DatabaseBackup $backup,
+        #[Autowire('%env(EXPORT_DIR)%')]
+        private readonly string $defaultDir,
+    ) {
+        parent::__construct();
+    }
+
+    protected function configure(): void
+    {
+        $this->addOption('dir', 'd', InputOption::VALUE_REQUIRED, 'Каталог для файла (по умолчанию EXPORT_DIR)');
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $io = new SymfonyStyle($input, $output);
+        $dir = rtrim((string) ($input->getOption('dir') ?? $this->defaultDir), '/');
+
+        $snapshot = $this->backup->export();
+
+        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+            $io->error(sprintf('Не удалось создать каталог %s', $dir));
+
+            return Command::FAILURE;
+        }
+
+        $path = sprintf('%s/%s-%s.json', $dir, $snapshot->service, $snapshot->exportedAt->format('Y-m-d'));
+        // Сначала временный файл: оборванная запись не испортит прежнюю выгрузку.
+        $temporary = $path . '.tmp';
+        if (file_put_contents($temporary, $snapshot->toJson() . "\n") === false || !rename($temporary, $path)) {
+            @unlink($temporary);
+            $io->error(sprintf('Не удалось записать файл %s', $path));
+
+            return Command::FAILURE;
+        }
+
+        foreach ($snapshot->tables as $table => $rows) {
+            $io->writeln(sprintf('%s: %d', $table, count($rows)));
+        }
+        $io->success('Выгрузка записана: ' . $path);
+
+        return Command::SUCCESS;
+    }
+}
