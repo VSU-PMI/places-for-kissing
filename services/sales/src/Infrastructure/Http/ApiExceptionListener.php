@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http;
 
+use App\Domain\Booking\BookingAlreadyPaid;
+use App\Domain\Booking\BookingCancelled;
+use App\Domain\Booking\BookingExpired;
+use App\Domain\Booking\BookingNotFound;
 use App\Domain\Booking\SeatAlreadyTaken;
 use App\Domain\Session\SeatNotFound;
 use App\Domain\Session\SessionAlreadyStarted;
@@ -32,6 +36,10 @@ final class ApiExceptionListener
         SessionAlreadyStarted::class => [Response::HTTP_CONFLICT, 'SESSION_ALREADY_STARTED'],
         SeatNotFound::class => [Response::HTTP_UNPROCESSABLE_ENTITY, 'SEAT_NOT_FOUND'],
         SeatAlreadyTaken::class => [Response::HTTP_CONFLICT, 'SEAT_ALREADY_TAKEN'],
+        BookingNotFound::class => [Response::HTTP_NOT_FOUND, 'BOOKING_NOT_FOUND'],
+        BookingExpired::class => [Response::HTTP_CONFLICT, 'BOOKING_EXPIRED'],
+        BookingCancelled::class => [Response::HTTP_CONFLICT, 'BOOKING_CANCELLED'],
+        BookingAlreadyPaid::class => [Response::HTTP_CONFLICT, 'BOOKING_ALREADY_PAID'],
     ];
 
     public function __invoke(ExceptionEvent $event): void

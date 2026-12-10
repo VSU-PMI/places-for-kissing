@@ -13,7 +13,7 @@ use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Бронь одного или нескольких мест на сеанс. Оплата и отмена появятся следующей задачей.
+ * Бронь одного или нескольких мест на сеанс. Без срока действия это продажа в кассе.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'booking')]
@@ -64,13 +64,14 @@ class Booking
         array $seats,
         int $price,
         \DateTimeImmutable $createdAt,
-        \DateTimeImmutable $expiresAt,
+        ?\DateTimeImmutable $expiresAt,
     ) {
         $this->id = $id;
         $this->code = self::generateCode();
         $this->sessionId = $sessionId;
         $this->userId = $userId;
-        $this->status = BookingStatus::Held;
+        // Без срока брони место сразу продано (касса).
+        $this->status = $expiresAt === null ? BookingStatus::Paid : BookingStatus::Held;
         $this->createdAt = $createdAt;
         $this->expiresAt = $expiresAt;
         $this->totalPrice = $price * count($seats);
@@ -94,6 +95,11 @@ class Booking
         return $this->code;
     }
 
+    public function userId(): Uuid
+    {
+        return $this->userId;
+    }
+
     public function sessionId(): Uuid
     {
         return $this->sessionId;
@@ -102,6 +108,55 @@ class Booking
     public function status(): BookingStatus
     {
         return $this->status;
+    }
+
+    /**
+     * Статус на заданный момент: неоплаченная бронь с истёкшим сроком считается просроченной,
+     * даже если запись в базе ещё не обновлена.
+     */
+    public function effectiveStatus(\DateTimeImmutable $now): BookingStatus
+    {
+        if ($this->status === BookingStatus::Held && $this->expiresAt <= $now) {
+            return BookingStatus::Expired;
+        }
+
+        return $this->status;
+    }
+
+    /**
+     * Оплата. Повторная оплата оплаченной брони ничего не меняет.
+     *
+     * @throws BookingCancelled
+     * @throws BookingExpired
+     */
+    public function pay(\DateTimeImmutable $now): void
+    {
+        match ($this->effectiveStatus($now)) {
+            BookingStatus::Paid => null,
+            BookingStatus::Cancelled => throw new BookingCancelled(),
+            BookingStatus::Expired => throw new BookingExpired(),
+            BookingStatus::Held => $this->markPaid(),
+        };
+    }
+
+    /**
+     * Отмена неоплаченной брони освобождает места. Повторная отмена ничего не меняет.
+     *
+     * @throws BookingAlreadyPaid
+     */
+    public function cancel(): void
+    {
+        if ($this->status === BookingStatus::Paid) {
+            throw new BookingAlreadyPaid();
+        }
+        if ($this->status !== BookingStatus::Held) {
+            return;
+        }
+
+        $this->status = BookingStatus::Cancelled;
+        foreach ($this->tickets as $ticket) {
+            $ticket->release();
+        }
     }
 
     public function expiresAt(): ?\DateTimeImmutable
@@ -123,6 +178,12 @@ class Booking
     public function tickets(): array
     {
         return array_values($this->tickets->toArray());
+    }
+
+    private function markPaid(): void
+    {
+        $this->status = BookingStatus::Paid;
+        $this->expiresAt = null;
     }
 
     private static function generateCode(): string
