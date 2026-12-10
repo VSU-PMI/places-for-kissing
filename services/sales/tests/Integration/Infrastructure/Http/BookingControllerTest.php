@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Infrastructure\Http;
+
+use App\Infrastructure\Scheduling\StubSessionProvider;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\Response;
+
+final class BookingControllerTest extends ApiTestCase
+{
+    private const string VIEWER_ID = '01900000-0000-7000-8000-0000000000aa';
+    private const string SESSION = StubSessionProvider::UPCOMING_SESSION_ID;
+
+    public function testAllSeatsAreFreeAtFirst(): void
+    {
+        $statuses = $this->seatStatuses();
+
+        self::assertCount(30, $statuses);
+        self::assertSame(['free'], array_values(array_unique($statuses)));
+    }
+
+    public function testUnknownSessionHasNoSeats(): void
+    {
+        $response = $this->request('GET', '/api/v1/sessions/01900000-0000-7000-8000-0000000000ff/seats');
+
+        $this->assertError($response, 404, 'SESSION_NOT_FOUND');
+    }
+
+    public function testBookingHoldsSeats(): void
+    {
+        $response = $this->book([[2, 5], [1, 1]]);
+
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
+        $booking = $this->responseBody();
+        self::assertSame('held', $booking['status']);
+        self::assertSame(90000, $booking['totalPrice']);
+        self::assertSame([1, 2], array_column($booking['tickets'], 'row'));
+
+        $statuses = $this->seatStatuses();
+        self::assertSame('held', $statuses['1:1']);
+        self::assertSame('held', $statuses['2:5']);
+        self::assertSame('free', $statuses['1:2']);
+    }
+
+    public function testTakenSeatCannotBeBookedAndNothingElseIsHeld(): void
+    {
+        $this->book([[1, 2]]);
+
+        $response = $this->book([[1, 1], [1, 2]]);
+
+        $this->assertError($response, 409, 'SEAT_ALREADY_TAKEN');
+        self::assertSame('free', $this->seatStatuses()['1:1']);
+    }
+
+    public function testExpiredBookingFreesSeats(): void
+    {
+        $this->book([[1, 1]]);
+        self::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->executeStatement("UPDATE booking SET expires_at = now() - interval '1 minute'");
+
+        self::assertSame('free', $this->seatStatuses()['1:1']);
+        self::assertSame(201, $this->book([[1, 1]])->getStatusCode());
+    }
+
+    public function testStartedSessionCannotBeBooked(): void
+    {
+        $response = $this->book([[1, 1]], sessionId: StubSessionProvider::STARTED_SESSION_ID);
+
+        $this->assertError($response, 409, 'SESSION_ALREADY_STARTED');
+    }
+
+    public function testSeatMustExistInHall(): void
+    {
+        $this->assertError($this->book([[1, 9]]), 422, 'SEAT_NOT_FOUND');
+    }
+
+    public function testSeatsMustBeUnique(): void
+    {
+        $this->assertError($this->book([[1, 1], [1, 1]]), 422, 'VALIDATION_FAILED');
+    }
+
+    public function testSeatsAreRequired(): void
+    {
+        $this->assertError($this->book([]), 422, 'VALIDATION_FAILED');
+    }
+
+    public function testBrokenJsonIsRejected(): void
+    {
+        $this->client->setServerParameters(['HTTP_X_USER_ID' => self::VIEWER_ID, 'HTTP_X_USER_ROLE' => 'viewer']);
+
+        $this->assertError($this->request('POST', '/api/v1/bookings', '{'), 400, 'MALFORMED_REQUEST');
+    }
+
+    public function testAnonymousCannotBook(): void
+    {
+        $response = $this->request('POST', '/api/v1/bookings', ['sessionId' => self::SESSION, 'seats' => []]);
+
+        $this->assertError($response, 401, 'UNAUTHORIZED');
+    }
+
+    public function testCashierCannotBook(): void
+    {
+        $this->assertError($this->book([[1, 1]], role: 'cashier'), 403, 'FORBIDDEN');
+    }
+
+    /**
+     * @param list<array{int, int}> $seats
+     */
+    private function book(array $seats, string $sessionId = self::SESSION, string $role = 'viewer'): Response
+    {
+        $this->client->setServerParameters(['HTTP_X_USER_ID' => self::VIEWER_ID, 'HTTP_X_USER_ROLE' => $role]);
+
+        return $this->request('POST', '/api/v1/bookings', [
+            'sessionId' => $sessionId,
+            'seats' => array_map(static fn (array $seat): array => ['row' => $seat[0], 'number' => $seat[1]], $seats),
+        ]);
+    }
+
+    /**
+     * @return array<string, string> «ряд:место» → статус
+     */
+    private function seatStatuses(): array
+    {
+        $this->request('GET', '/api/v1/sessions/' . self::SESSION . '/seats');
+
+        $statuses = [];
+        foreach ($this->responseBody()['items'] as $seat) {
+            $statuses[$seat['row'] . ':' . $seat['number']] = $seat['status'];
+        }
+
+        return $statuses;
+    }
+
+    private function assertError(Response $response, int $status, string $code): void
+    {
+        self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame($code, $this->responseBody()['error']);
+    }
+}
