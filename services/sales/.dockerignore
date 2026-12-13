@@ -2,3 +2,4 @@ vendor/
 var/
 tests/
 .env*
+helm/

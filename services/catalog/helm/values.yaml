@@ -1,0 +1,5 @@
+imageRepository: ghcr.io/vsu-pmi/places-for-kissing/catalog
+imageTag: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+existingSecret: catalog-env

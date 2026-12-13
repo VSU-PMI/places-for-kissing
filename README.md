@@ -175,6 +175,41 @@ curl http://localhost:8003/health
 
 Остановить: `docker compose -f deploy/local/docker-compose.yml down`.
 
+## Локальный Kubernetes
+
+После публикации образов на `develop` GitHub Actions поднимает временный кластер kind, устанавливает PostgreSQL и приложения отдельными релизами, проверяет миграции и HTTP API и удаляет кластер. Локальный кластер для CI не нужен.
+
+Чарты приложений находятся в `services/catalog/helm` и `services/sales/helm`, чарт PostgreSQL — в `deploy/helm/postgresql`. Выбери локальный контекст Kubernetes и создай namespace `places-for-kissing`. Для каждого сервиса нужен свой секрет — `catalog-env` или `sales-env` — с ключами `POSTGRES_PASSWORD`, `APP_SECRET` и `DATABASE_URL`. Адрес БД — `<сервис>-postgres:5432`, имя базы и пользователь совпадают с именем сервиса, в URL укажи `serverVersion=16` и тот же пароль. Секреты не хранятся в Git.
+
+Для скачивания из GHCR создай в том же namespace `imagePullSecret` с доступом на чтение, например `ghcr`. Укажи в `IMAGE_TAG` полный SHA опубликованной сборки и из корня репозитория запусти:
+
+```bash
+for service in catalog sales; do
+  helm upgrade --install "$service-postgres" deploy/helm/postgresql -n places-for-kissing \
+    --set-string "database=$service" --set-string "existingSecret=$service-env" --wait
+done
+
+for service in catalog sales; do
+  helm upgrade --install "$service" "services/$service/helm" -n places-for-kissing \
+    --set-string "imageTag=${IMAGE_TAG:?Укажи SHA опубликованной сборки}" \
+    --set 'imagePullSecrets[0].name=ghcr' --wait --wait-for-jobs
+done
+```
+
+Тег обязателен. Если GHCR недоступен, собери образы локально и сделай их доступными локальным нодам (в OrbStack локальные Docker-образы уже видны Kubernetes):
+
+```bash
+docker build -t pfk-local/catalog:local services/catalog
+docker build -t pfk-local/sales:local services/sales
+for service in catalog sales; do
+  helm upgrade --install "$service" "services/$service/helm" -n places-for-kissing \
+    --set-string "imageRepository=pfk-local/$service" --set-string imageTag=local \
+    --set imagePullPolicy=Never --wait --wait-for-jobs
+done
+```
+
+Без домена и Ingress: в отдельных терминалах запусти `kubectl -n places-for-kissing port-forward svc/catalog 8001:8080` и `kubectl -n places-for-kissing port-forward svc/sales 8003:8080`. PostgreSQL не публикуется наружу. Удаление релиза приложения не затрагивает его базу; удаление релиза PostgreSQL или namespace может удалить том и данные.
+
 ## Доска задач
 
 Задачи ведутся в GitHub Projects (обсуждение).
