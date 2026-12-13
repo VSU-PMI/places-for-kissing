@@ -90,3 +90,92 @@ jobs:
           docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$image" "services/$SERVICE"
           docker push "$image"
           docker buildx imagetools inspect "$image" >/dev/null
+
+  verify-deploy:
+    name: Verify Helm deployment in kind
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NAMESPACE: places-for-kissing
+      KIND_CLUSTER: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v5.1.0
+        with:
+          version: v4.3.3
+      - uses: azure/setup-kubectl@v5.2.0
+        with:
+          version: v1.37.0
+      - name: Create temporary cluster
+        run: |
+          curl --fail --silent --show-error --location \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 \
+            --output "$RUNNER_TEMP/kind"
+          printf '%s  %s\n' aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d "$RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name "$KIND_CLUSTER" --wait 120s
+          kubectl create namespace "$NAMESPACE"
+      - name: Prepare secrets
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          auth_dir=$(mktemp -d)
+          trap 'rm -rf "$auth_dir"' EXIT
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$auth_dir/config.json"
+          printf '%s' "$GHCR_TOKEN" | docker --config "$auth_dir" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          kubectl -n "$NAMESPACE" create secret generic ghcr \
+            --type=kubernetes.io/dockerconfigjson \
+            --from-file=".dockerconfigjson=$auth_dir/config.json"
+          for service in catalog sales; do
+            password=$(openssl rand -hex 24)
+            app_secret=$(openssl rand -hex 32)
+            printf 'POSTGRES_PASSWORD=%s\nAPP_SECRET=%s\nDATABASE_URL=postgresql://%s:%s@%s-postgres:5432/%s?serverVersion=16&charset=utf8\n' \
+              "$password" "$app_secret" "$service" "$password" "$service" "$service" |
+              kubectl -n "$NAMESPACE" create secret generic "$service-env" --from-env-file=/dev/stdin
+          done
+      - name: Install PostgreSQL releases
+        run: |
+          for service in catalog sales; do
+            helm upgrade --install "$service-postgres" deploy/helm/postgresql --namespace "$NAMESPACE" \
+              --set-string "database=$service" --set-string "existingSecret=$service-env" \
+              --wait --timeout 2m
+          done
+      - name: Install application releases
+        run: |
+          for service in catalog sales; do
+            helm upgrade --install "$service" "services/$service/helm" --namespace "$NAMESPACE" \
+              --set-string "imageRepository=ghcr.io/${GITHUB_REPOSITORY,,}/$service" \
+              --set-string "imageTag=$GITHUB_SHA" \
+              --set 'imagePullSecrets[0].name=ghcr' \
+              --wait --wait-for-jobs --timeout 5m
+          done
+      - name: Check application health through Kubernetes Services
+        run: |
+          kubectl -n "$NAMESPACE" exec deployment/catalog -- php -r '
+          foreach (["http://catalog:8080/health", "http://sales:8080/health"] as $url) {
+              $body = file_get_contents($url, false, stream_context_create([
+                  "http" => ["timeout" => 10, "ignore_errors" => true],
+              ]));
+              $status = $http_response_header[0] ?? "no HTTP response";
+              echo $status, " ", $url, PHP_EOL;
+              if ($body === false || !preg_match("/^HTTP\/\S+ 200(?: |$)/", $status)) {
+                  exit(1);
+              }
+          }
+          '
+      - name: Show Kubernetes diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" get pods,jobs,pvc,services -o wide || true
+          kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp || true
+      - name: Delete temporary cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then
+            "$RUNNER_TEMP/kind" delete cluster --name "$KIND_CLUSTER"
+          fi
