@@ -1,0 +1,53 @@
+name: places-for-kissing
+
+services:
+  catalog-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: catalog
+      POSTGRES_DB: catalog
+    volumes:
+      - catalog-postgres-data:/var/lib/postgresql/data
+
+  catalog-php:
+    build: ../../services/catalog
+    env_file: ../../services/catalog/.env
+    environment:
+      DATABASE_URL: "postgresql://catalog:catalog@catalog-postgres:5432/catalog?serverVersion=16&charset=utf8"
+
+    depends_on:
+      - catalog-postgres
+
+  sales-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sales
+      POSTGRES_PASSWORD: sales
+      POSTGRES_DB: sales
+    volumes:
+      - sales-postgres-data:/var/lib/postgresql/data
+
+  sales-php:
+    build: ../../services/sales
+    env_file: ../../services/sales/.env
+    environment:
+      DATABASE_URL: "postgresql://sales:sales@sales-postgres:5432/sales?serverVersion=16&charset=utf8"
+
+    depends_on:
+      - sales-postgres
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8003:8003"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+    depends_on:
+      - catalog-php
+      - sales-php
+
+volumes:
+  catalog-postgres-data:
+  sales-postgres-data:
