@@ -161,28 +161,19 @@
 
 ## Локальный запуск
 
-Базовая конфигурация для разработки, DevOps дорабатывает её. Нужен Docker с Compose. Код сервиса монтируется в контейнер, изменения видны без пересборки.
+Нужен Docker с Compose. Из корня репозитория:
 
-| Контейнер | Назначение |
-|---|---|
-| `postgres` | PostgreSQL 16, база `catalog` |
-| `catalog-php` | PHP-FPM 8.4 с кодом `services/catalog` и контрактами `contracts/` для тестов |
-| `catalog-nginx` | nginx перед `catalog-php`, порт 8001 на машине |
+```bash
+docker compose -f deploy/local/docker-compose.yml up -d --build
+docker compose -f deploy/local/docker-compose.yml exec catalog-php php bin/console doctrine:migrations:migrate -n
+docker compose -f deploy/local/docker-compose.yml exec sales-php php bin/console doctrine:migrations:migrate -n
+curl http://localhost:8001/health
+curl http://localhost:8003/health
+```
 
-| Действие | Команда |
-|---|---|
-| Поднять | `docker compose up -d --build` |
-| Установить зависимости | `docker compose exec catalog-php composer install` |
-| Применить миграции | `docker compose exec catalog-php php bin/console doctrine:migrations:migrate -n` |
-| Создать тестовую базу | `docker compose exec catalog-php php bin/console doctrine:database:create --env=test` |
-| Применить миграции к тестовой базе | `docker compose exec catalog-php php bin/console doctrine:migrations:migrate -n --env=test` |
-| Проверить | `curl http://localhost:8001/health` |
-| Запустить тесты | `docker compose exec catalog-php composer test` |
-| Остановить | `docker compose down` |
+Один nginx проксирует `8001` в `catalog` и `8003` в `sales`. У каждого сервиса свой PostgreSQL. Код и зависимости входят в образы; после правки кода нужна пересборка. Тестовые зависимости в эти образы не входят.
 
-Тесты работают с отдельной базой `catalog_test` в том же контейнере `postgres`, её создают один раз.
-
-Контейнер `catalog-php` работает от пользователя с UID 1000, чтобы созданные им файлы принадлежали пользователю машины. При другом UID значение `user` меняется в `docker-compose.yml`.
+Остановить: `docker compose -f deploy/local/docker-compose.yml down`.
 
 ## Доска задач
 
