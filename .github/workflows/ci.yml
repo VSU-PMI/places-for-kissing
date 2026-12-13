@@ -10,13 +10,23 @@ permissions:
   contents: read
 
 jobs:
+  prepare:
+    name: Prepare service list
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.services.outputs.list }}
+    steps:
+      - id: services
+        run: echo 'list=["catalog","sales"]' >> "$GITHUB_OUTPUT"
+
   tests:
     name: Tests (${{ matrix.service }})
+    needs: prepare
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service: [catalog, sales]
+        service: ${{ fromJSON(needs.prepare.outputs.services) }}
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -52,3 +62,31 @@ jobs:
         run: php bin/console doctrine:migrations:migrate --env=test --no-interaction
       - name: Run integration tests
         run: composer test:integration
+
+  publish:
+    name: Publish ${{ matrix.service }} to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [prepare, tests]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.prepare.outputs.services) }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish image
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          image="$registry/$SERVICE:$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$image" "services/$SERVICE"
+          docker push "$image"
+          docker buildx imagetools inspect "$image" >/dev/null
