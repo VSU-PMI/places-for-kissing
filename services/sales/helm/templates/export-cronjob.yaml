@@ -1,0 +1,40 @@
+{{- if .Values.export.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sales-export
+spec:
+  schedule: {{ .Values.export.schedule | quote }}
+  timeZone: {{ .Values.export.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets: {{ toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: export
+              image: {{ printf "%s:%s" .Values.imageRepository .Values.imageTag | quote }}
+              imagePullPolicy: {{ .Values.imagePullPolicy }}
+              envFrom:
+                - secretRef:
+                    name: {{ .Values.existingSecret }}
+              env:
+                - name: APP_ENV
+                  value: prod
+                - name: DEFAULT_URI
+                  value: "http://sales:8080"
+              command: [php, bin/console, app:export, --dir=/backups, --no-interaction]
+              args:
+                - {{ printf "--retain=%v" .Values.export.retentionCount | quote }}
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: sales-backups
+{{- end }}
