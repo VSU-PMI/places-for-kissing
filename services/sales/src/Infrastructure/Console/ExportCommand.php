@@ -30,6 +30,7 @@ final class ExportCommand extends Command
 
     protected function configure(): void
     {
+        $this->addOption('retain', null, InputOption::VALUE_REQUIRED, 'Сколько последних выгрузок оставить');
         $this->addOption('dir', 'd', InputOption::VALUE_REQUIRED, 'Каталог для файла (по умолчанию EXPORT_DIR)');
     }
 
@@ -37,6 +38,13 @@ final class ExportCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         $dir = rtrim((string) ($input->getOption('dir') ?? $this->defaultDir), '/');
+
+        $retain = $input->getOption('retain');
+        if ($retain !== null && filter_var($retain, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            $io->error('Параметр --retain должен быть положительным целым числом');
+
+            return Command::INVALID;
+        }
 
         $snapshot = $this->backup->export();
 
@@ -66,6 +74,25 @@ final class ExportCommand extends Command
             $io->writeln(sprintf('%s: %d', $table, count($rows)));
         }
         $io->success('Выгрузка записана: ' . $path);
+
+        if ($retain !== null) {
+            $files = scandir($dir, SCANDIR_SORT_DESCENDING);
+            if ($files === false) {
+                $io->error('Не удалось прочитать каталог выгрузок');
+
+                return Command::FAILURE;
+            }
+
+            $pattern = '/^' . preg_quote($snapshot->service, '/') . '-[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$/D';
+            $exports = array_filter($files, static fn (string $file): bool => preg_match($pattern, $file) === 1 && is_file($dir . '/' . $file));
+            foreach (array_slice($exports, (int) $retain) as $file) {
+                if (!unlink($dir . '/' . $file)) {
+                    $io->error(sprintf('Не удалось удалить старую выгрузку %s', $file));
+
+                    return Command::FAILURE;
+                }
+            }
+        }
 
         return Command::SUCCESS;
     }

@@ -207,6 +207,12 @@ done
 
 Домен и Ingress не нужны. В отдельных терминалах запусти `kubectl -n places-for-kissing port-forward svc/catalog 8001:8080` и `kubectl -n places-for-kissing port-forward svc/sales 8003:8080`. PostgreSQL наружу не открываем. Удаление релиза приложения не затрагивает базу; удаление релиза PostgreSQL или namespace может удалить том и данные.
 
+### Еженедельная JSON-выгрузка
+
+После установки приложений включи выгрузку повторным `helm upgrade` с `--reuse-values --set export.enabled=true` для релизов `catalog` и `sales`. На этом шаге не добавляй `--wait`: если класс хранения выделяет том при первом использовании, PVC останется `Pending` до первого задания. По умолчанию выгрузка идёт в воскресенье в 03:00 по Москве; настройки — `export.schedule`, `export.timeZone` и `export.storage`.
+
+Каждый CronJob запускает `app:export` в отдельном Pod и пишет JSON на свой PVC (`catalog-backups` или `sales-backups`). После успешной записи остаются четыре файла с самыми свежими датами (`export.retentionCount`). Если новая выгрузка не записалась, старые файлы не удаляются. На томе должно хватать места и на новую копию до очистки. Для ручного запуска, например: `kubectl -n places-for-kissing create job --from=cronjob/catalog-export catalog-export-manual`. Проверь статус Job и его логи. Восстановление — отдельная ручная команда `app:restore` с выбранным файлом. Удаление Helm-релиза может удалить и том выгрузок; перед удалением скопируй JSON за пределы кластера.
+
 ## Доска задач
 
 Задачи ведутся в GitHub Projects (обсуждение).
