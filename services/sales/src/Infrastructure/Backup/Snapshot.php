@@ -60,10 +60,13 @@ final readonly class Snapshot
             throw new InvalidSnapshot(sprintf('Export belongs to service "%s", expected "%s"', (string) json_encode($data['service'] ?? null), $expectedService));
         }
 
-        try {
-            $exportedAt = new \DateTimeImmutable((string) ($data['exportedAt'] ?? ''));
-        } catch (\Exception) {
-            throw new InvalidSnapshot('Field exportedAt is not a date');
+        $rawDate = $data['exportedAt'] ?? null;
+        $format = 'Y-m-d\TH:i:s\Z';
+        $exportedAt = is_string($rawDate) && !str_contains($rawDate, "\0")
+            ? \DateTimeImmutable::createFromFormat('!'.$format, $rawDate, new \DateTimeZone('UTC'))
+            : false;
+        if ($exportedAt === false || $exportedAt->format($format) !== $rawDate) {
+            throw new InvalidSnapshot('Field exportedAt is not a UTC timestamp');
         }
 
         $tables = $data['tables'] ?? null;

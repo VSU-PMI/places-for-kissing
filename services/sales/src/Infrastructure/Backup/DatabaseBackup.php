@@ -38,7 +38,7 @@ final readonly class DatabaseBackup
             foreach (self::TABLES as $table) {
                 // Порядок по идентификатору (UUID версии 7 растёт со временем) делает файл одинаковым при повторной выгрузке.
                 $tables[$table] = $this->connection->fetchAllAssociative(
-                    sprintf('SELECT * FROM %s ORDER BY id', $this->connection->quoteIdentifier($table)),
+                    sprintf('SELECT * FROM %s ORDER BY id', $this->connection->quoteSingleIdentifier($table)),
                 );
             }
             $exportedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -144,8 +144,8 @@ final readonly class DatabaseBackup
         $this->connection->executeStatement(
             sprintf(
                 'INSERT INTO %s (%s) VALUES (%s)',
-                $this->connection->quoteIdentifier($table),
-                implode(', ', array_map($this->connection->quoteIdentifier(...), array_keys($row))),
+                $this->connection->quoteSingleIdentifier($table),
+                implode(', ', array_map($this->connection->quoteSingleIdentifier(...), array_keys($row))),
                 implode(', ', array_fill(0, count($row), '?')),
             ),
             array_values($row),

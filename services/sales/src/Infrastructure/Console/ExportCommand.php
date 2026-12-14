@@ -48,8 +48,14 @@ final class ExportCommand extends Command
 
         $path = sprintf('%s/%s-%s.json', $dir, $snapshot->service, $snapshot->exportedAt->format('Y-m-d'));
         // Сначала временный файл: оборванная запись не испортит прежнюю выгрузку.
-        $temporary = $path . '.tmp';
-        if (file_put_contents($temporary, $snapshot->toJson() . "\n") === false || !rename($temporary, $path)) {
+        $json = $snapshot->toJson() . "\n";
+        $temporary = tempnam($dir, '.export-');
+        if ($temporary === false) {
+            $io->error('Could not create temporary export file');
+
+            return Command::FAILURE;
+        }
+        if (file_put_contents($temporary, $json) !== strlen($json) || !rename($temporary, $path)) {
             @unlink($temporary);
             $io->error(sprintf('Не удалось записать файл %s', $path));
 
