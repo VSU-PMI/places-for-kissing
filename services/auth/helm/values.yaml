@@ -1,0 +1,5 @@
+imageRepository: ghcr.io/vsu-pmi/places-for-kissing/auth
+imageTag: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+existingSecret: auth-env
