@@ -89,6 +89,22 @@ services:
       - scheduling-postgres
       - catalog-php
 
+  frontend:
+    build: ../../frontend
+    environment:
+      NGINX_RESOLVER: 127.0.0.11
+      AUTH_UPSTREAM: http://auth-php:8080
+      CATALOG_UPSTREAM: http://catalog-php:8080
+      SALES_UPSTREAM: http://sales-php:8080
+      SCHEDULING_UPSTREAM: http://scheduling-php:8080
+    ports:
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      - auth-php
+      - catalog-php
+      - sales-php
+      - scheduling-php
+
   nginx:
     image: nginx:1.27-alpine
     ports:

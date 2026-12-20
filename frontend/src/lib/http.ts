@@ -1,4 +1,5 @@
 import type { Actor } from '../api/types';
+import { readSession } from '../auth/session';
 
 export class ApiError extends Error {
   constructor(
@@ -35,9 +36,9 @@ export async function request<T>(base: string, path: string, options: RequestOpt
 
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (actor) {
-    headers['X-User-Id'] = actor.id;
-    headers['X-User-Role'] = actor.role;
+  const session = readSession();
+  if (session && ((base === '/sales-api' && actor?.id === session.user.id) || (base === '/catalog-api' && method !== 'GET'))) {
+    headers.Authorization = `Bearer ${session.token}`;
   }
 
   let response: Response;

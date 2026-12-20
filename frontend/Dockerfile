@@ -9,6 +9,7 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 # Значения по умолчанию подходят для Kubernetes; в Compose их переопределяют (см. deploy/local/docker-compose.yml).
 ENV NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local \
+    AUTH_UPSTREAM=http://auth:8080 \
     CATALOG_UPSTREAM=http://catalog:8080 \
     SALES_UPSTREAM=http://sales:8080 \
     SCHEDULING_UPSTREAM=http://scheduling:8080 \

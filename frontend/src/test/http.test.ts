@@ -9,10 +9,11 @@ function mockFetch(status: number, body?: unknown) {
   return fn;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 describe('request', () => {
   it('отправляет заголовки пользователя и тело', async () => {
+    sessionStorage.setItem('pfk.session', JSON.stringify({ token: 'test-token', expiresAt: new Date(Date.now() + 60_000).toISOString(), user: { id: 'u1', role: 'viewer' } }));
     const fetchMock = mockFetch(201, { id: 'b1' });
     await request('/sales-api', '/api/v1/bookings', {
       method: 'POST',
@@ -21,8 +22,7 @@ describe('request', () => {
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/sales-api/api/v1/bookings');
-    expect(init.headers['X-User-Id']).toBe('u1');
-    expect(init.headers['X-User-Role']).toBe('viewer');
+    expect(init.headers.Authorization).toBe('Bearer test-token');
     expect(JSON.parse(init.body)).toEqual({ sessionId: 's1', seats: [{ row: 1, number: 2 }] });
   });
 

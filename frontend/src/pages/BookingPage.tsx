@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { salesApi } from '../api/sales';
-import { useAuth } from '../auth/AuthContext';
+import { useActor } from '../auth/AuthContext';
 import { BookingTickets } from '../components/BookingTickets';
 import { Countdown } from '../components/Countdown';
 import { BackLink, ErrorBox, Loading, StatusBadge } from '../components/ui';
@@ -12,7 +12,7 @@ import { useSessionInfo } from '../lib/useSessionInfo';
 
 export function BookingPage() {
   const { bookingId = '' } = useParams();
-  const { actor } = useAuth();
+  const actor = useActor();
   const booking = useAsync((signal) => salesApi.getBooking(actor, bookingId, signal), [bookingId, actor.id, actor.role]);
   const info = useSessionInfo(booking.data?.sessionId ?? '');
   const [busy, setBusy] = useState(false);

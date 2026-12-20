@@ -24,12 +24,14 @@ spec:
           env:
             - name: SCHEDULING_MODE
               value: {{ .Values.schedulingMode | quote }}
+            - name: AUTH_UPSTREAM
+              value: {{ default (printf "http://auth.%s.svc.cluster.local:8080" .Release.Namespace) .Values.upstreams.auth | quote }}
             - name: CATALOG_UPSTREAM
-              value: {{ .Values.upstreams.catalog | quote }}
+              value: {{ default (printf "http://catalog.%s.svc.cluster.local:8080" .Release.Namespace) .Values.upstreams.catalog | quote }}
             - name: SALES_UPSTREAM
-              value: {{ .Values.upstreams.sales | quote }}
+              value: {{ default (printf "http://sales.%s.svc.cluster.local:8080" .Release.Namespace) .Values.upstreams.sales | quote }}
             - name: SCHEDULING_UPSTREAM
-              value: {{ .Values.upstreams.scheduling | quote }}
+              value: {{ default (printf "http://scheduling.%s.svc.cluster.local:8080" .Release.Namespace) .Values.upstreams.scheduling | quote }}
             - name: NGINX_RESOLVER
               value: {{ .Values.dnsResolver | quote }}
           readinessProbe:

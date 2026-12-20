@@ -4,7 +4,7 @@ import { catalogApi } from '../../api/catalog';
 import { schedulingApi } from '../../api/scheduling';
 import { salesApi } from '../../api/sales';
 import type { Booking } from '../../api/types';
-import { useAuth } from '../../auth/AuthContext';
+import { useActor } from '../../auth/AuthContext';
 import { Empty, ErrorBox, Loading, PageHead, StatusBadge } from '../../components/ui';
 import { errorText } from '../../lib/errors';
 import { formatDateTime, formatMoney, plural } from '../../lib/format';
@@ -12,7 +12,7 @@ import { useAsync } from '../../lib/useAsync';
 
 /** Касса: продажа мест на ближайшие сеансы и поиск брони по коду. */
 export function Cashier() {
-  const { actor } = useAuth();
+  const actor = useActor();
   const [code, setCode] = useState('');
   const [found, setFound] = useState<Booking[]>();
   const [problem, setProblem] = useState<string>();

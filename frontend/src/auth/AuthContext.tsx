@@ -1,42 +1,49 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Actor, Role } from '../api/types';
-import { newId, readJson, writeJson } from '../lib/storage';
+import { config } from '../config';
+import { request } from '../lib/http';
+import { readSession, storeSession, type Session } from './session';
 
-/**
- * Временный вход. Бэкенд пока не имеет настоящей авторизации: sales принимает заголовки
- * X-User-Id и X-User-Role (только в окружениях dev и test). Поэтому роль выбирается переключателем
- * в шапке, а идентификатор пользователя создаётся один раз и хранится в браузере.
- * Когда появится вход, заменить нужно только этот файл и lib/http.ts.
- */
 interface AuthState {
-  actor: Actor;
-  setRole: (role: Role) => void;
-}
-
-const ROLE_KEY = 'pfk.role';
-const USER_KEY = 'pfk.userId';
-
-function loadUserId(): string {
-  const existing = readJson<string | null>(USER_KEY, null);
-  if (existing) return existing;
-  const id = newId();
-  writeJson(USER_KEY, id);
-  return id;
+  actor: Actor | null;
+  signIn: (login: string, password: string, register: boolean) => Promise<void>;
+  signOut: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [role, setRoleState] = useState<Role>(() => readJson<Role>(ROLE_KEY, 'viewer'));
-  const [userId] = useState(loadUserId);
+  const [session, setSession] = useState(readSession);
 
-  const setRole = useCallback((next: Role) => {
-    writeJson(ROLE_KEY, next);
-    setRoleState(next);
-  }, []);
+  useEffect(() => {
+    if (!session) return;
+    const timer = window.setTimeout(() => {
+      storeSession(null);
+      setSession(null);
+    }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [session]);
 
-  const value = useMemo(() => ({ actor: { id: userId, role }, setRole }), [userId, role, setRole]);
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  async function signIn(login: string, password: string, register: boolean) {
+    const options = { method: 'POST' as const, body: { login, password } };
+    if (register) await request(config.authUrl, '/api/v1/auth/register', options);
+    const next = await request<Session>(config.authUrl, '/api/v1/auth/login', options);
+    storeSession(next);
+    setSession(next);
+  }
+
+  function signOut() {
+    storeSession(null);
+    setSession(null);
+  }
+
+  return <AuthContext.Provider value={{ actor: session?.user ?? null, signIn, signOut }}>{children}</AuthContext.Provider>;
+}
+
+export function useActor(): Actor {
+  const { actor } = useAuth();
+  if (!actor) throw new Error('Для этой страницы требуется вход');
+  return actor;
 }
 
 export function useAuth(): AuthState {

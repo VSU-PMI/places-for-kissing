@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { salesApi } from '../api/sales';
 import type { Seat } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -33,8 +33,8 @@ export function SessionPage() {
 
   const session = seats.data;
   const started = new Date(session.startsAt).getTime() <= Date.now();
-  const isCashier = actor.role === 'cashier';
-  const canBuy = actor.role === 'viewer' || isCashier;
+  const isCashier = actor?.role === 'cashier';
+  const canBuy = actor?.role === 'viewer' || isCashier;
   const total = selected.length * session.price;
 
   const toggle = (seat: Seat) => {
@@ -47,6 +47,7 @@ export function SessionPage() {
   };
 
   const submit = async () => {
+    if (!actor || !canBuy) return;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -90,7 +91,8 @@ export function SessionPage() {
 
       <SeatMap seats={session.items} selected={selected} onToggle={toggle} disabled={started || !canBuy} maxSelected={MAX_SEATS} />
 
-      {!canBuy && <p className="notice">Администратор может смотреть схему, но не продаёт билеты. Переключитесь на роль зрителя или кассира.</p>}
+      {!actor && <p className="notice"><Link to="/login">Войдите</Link>, чтобы забронировать места.</p>}
+      {actor && !canBuy && <p className="notice">Администратор может смотреть схему, но не продаёт билеты.</p>}
 
       {canBuy && (
         <div className="checkout" aria-live="polite">

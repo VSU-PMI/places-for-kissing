@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom';
 import { salesApi } from '../api/sales';
 import type { Booking } from '../api/types';
-import { useAuth } from '../auth/AuthContext';
+import { useActor } from '../auth/AuthContext';
 import { Empty, Loading, PageHead, StatusBadge } from '../components/ui';
 import { formatDateTime, formatMoney, plural } from '../lib/format';
 import { listMyBookingIds } from '../lib/myBookings';
 import { useAsync } from '../lib/useAsync';
 
 export function MyBookings() {
-  const { actor } = useAuth();
+  const actor = useActor();
   const bookings = useAsync<Booking[]>(async (signal) => {
     const results = await Promise.allSettled(listMyBookingIds(actor.id).map((id) => salesApi.getBooking(actor, id, signal)));
     return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));

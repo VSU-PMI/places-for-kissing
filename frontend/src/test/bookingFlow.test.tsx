@@ -21,7 +21,7 @@ const seatsResponse = {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 function renderPage(role: 'viewer' | 'cashier') {
-  localStorage.setItem('pfk.role', JSON.stringify(role));
+  sessionStorage.setItem('pfk.session', JSON.stringify({ token: 'test-token', expiresAt: tomorrow, user: { id: 'u1', role } }));
   return render(
     <AuthProvider>
       <MemoryRouter initialEntries={[`/sessions/${SESSION}`]}>
@@ -57,7 +57,7 @@ describe('выбор мест на сеанс', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
     const init = post[1] as RequestInit & { headers: Record<string, string> };
     expect(post[0]).toBe('/sales-api/api/v1/bookings');
-    expect(init.headers['X-User-Role']).toBe('viewer');
+    expect(init.headers.Authorization).toBe('Bearer test-token');
     expect(JSON.parse(init.body as string)).toEqual({
       sessionId: SESSION,
       seats: [
