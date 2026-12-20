@@ -134,23 +134,24 @@ jobs:
           for service in catalog sales auth; do
             password=$(openssl rand -hex 24)
             app_secret=$(openssl rand -hex 32)
-            env_file=$(mktemp)
-            printf 'POSTGRES_PASSWORD=%s\nAPP_SECRET=%s\nDATABASE_URL=postgresql://%s:%s@%s-postgres:5432/%s?serverVersion=16&charset=utf8\n' \
-              "$password" "$app_secret" "$service" "$password" "$service" "$service" > "$env_file"
+            secret_args=(
+              --from-literal="POSTGRES_PASSWORD=$password"
+              --from-literal="APP_SECRET=$app_secret"
+              --from-literal="DATABASE_URL=postgresql://$service:$password@$service-postgres:5432/$service?serverVersion=16&charset=utf8"
+            )
             if [[ "$service" == auth ]]; then
               # auth подписывает токены приватным ключом RS256, остальные сервисы проверяют публичным.
               key_dir=$(mktemp -d)
               openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$key_dir/private.pem" 2>/dev/null
               openssl rsa -in "$key_dir/private.pem" -pubout -out "$key_dir/public.pem" 2>/dev/null
               kubectl -n "$NAMESPACE" create secret generic auth-env \
-                --from-env-file="$env_file" \
+                "${secret_args[@]}" \
                 --from-file=JWT_PRIVATE_KEY="$key_dir/private.pem" \
                 --from-file=JWT_PUBLIC_KEY="$key_dir/public.pem"
               rm -rf "$key_dir"
             else
-              kubectl -n "$NAMESPACE" create secret generic "$service-env" --from-env-file="$env_file"
+              kubectl -n "$NAMESPACE" create secret generic "$service-env" "${secret_args[@]}"
             fi
-            rm -f "$env_file"
           done
       - name: Install PostgreSQL releases
         run: |
