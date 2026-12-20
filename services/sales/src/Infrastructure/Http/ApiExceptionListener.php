@@ -13,6 +13,7 @@ use App\Domain\Session\SeatNotFound;
 use App\Domain\Session\SessionAlreadyStarted;
 use App\Domain\Session\SessionNotFound;
 use App\Infrastructure\Observability\HttpObserver;
+use App\Infrastructure\Scheduling\SchedulingUnavailable;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
@@ -41,6 +42,7 @@ final class ApiExceptionListener
         BookingExpired::class => [Response::HTTP_CONFLICT, 'BOOKING_EXPIRED'],
         BookingCancelled::class => [Response::HTTP_CONFLICT, 'BOOKING_CANCELLED'],
         BookingAlreadyPaid::class => [Response::HTTP_CONFLICT, 'BOOKING_ALREADY_PAID'],
+        SchedulingUnavailable::class => [Response::HTTP_SERVICE_UNAVAILABLE, 'SCHEDULING_UNAVAILABLE'],
     ];
 
     public function __invoke(ExceptionEvent $event): void

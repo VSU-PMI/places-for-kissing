@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Infrastructure\Http;
 
-use App\Infrastructure\Scheduling\StubSessionProvider;
+use App\Tests\Support\StubSessionProvider;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 
