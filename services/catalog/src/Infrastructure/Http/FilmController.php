@@ -36,6 +36,7 @@ final readonly class FilmController
     public function __construct(
         private JsonRequest $jsonRequest,
         private ValidatorInterface $validator,
+        private CurrentUser $currentUser,
     ) {
     }
 
@@ -50,6 +51,7 @@ final readonly class FilmController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request, CreateFilmHandler $createFilm): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $input = $this->readFilmInput($request);
         $film = $createFilm(new CreateFilm(
             $input['title'],
@@ -73,6 +75,7 @@ final readonly class FilmController
     #[Route('/{filmId}', name: 'update', methods: ['PUT'])]
     public function update(string $filmId, Request $request, UpdateFilmHandler $updateFilm): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $input = $this->readFilmInput($request);
         $film = $updateFilm(new UpdateFilm(
             $filmId,
@@ -91,6 +94,7 @@ final readonly class FilmController
     #[Route('/{filmId}/status', name: 'change_status', methods: ['PUT'])]
     public function changeStatus(string $filmId, Request $request, ChangeFilmStatusHandler $changeFilmStatus): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $body = $this->jsonRequest->decode($request, new Assert\Collection(fields: [
             'status' => new Assert\Sequentially([
                 new Assert\NotNull(),

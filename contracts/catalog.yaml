@@ -19,7 +19,8 @@ info:
 
     Ошибки возвращаются в едином формате `{"error": "КОД", "message": "Описание"}`.
 
-    Права доступа и поля аудита будут добавлены после выбора способа входа.
+    Доступ: чтение (GET) открыто; добавление, изменение и удаление требуют access-токен сервиса `auth`
+    с ролью `admin` в заголовке `Authorization: Bearer`. Поля аудита будут добавлены отдельно.
 
 servers:
   - url: http://localhost:8000
@@ -84,6 +85,8 @@ paths:
       operationId: createFilm
       summary: Добавить фильм
       description: Новый фильм получает статус `in_rotation`. Жанры и люди должны уже быть в справочниках.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -105,6 +108,10 @@ paths:
                   $ref: '#/components/examples/Film'
         '400':
           $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
@@ -132,6 +139,8 @@ paths:
       operationId: updateFilm
       summary: Изменить фильм
       description: Заменяет все данные фильма, кроме статуса. Статус меняется отдельным запросом.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -153,6 +162,10 @@ paths:
                   $ref: '#/components/examples/Film'
         '400':
           $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/FilmNotFound'
         '422':
@@ -166,6 +179,8 @@ paths:
       operationId: changeFilmStatus
       summary: Снять фильм с проката или вернуть в прокат
       description: Повторная установка того же статуса не считается ошибкой.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -194,6 +209,10 @@ paths:
                   $ref: '#/components/examples/FilmWithdrawn'
         '400':
           $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/FilmNotFound'
         '422':
@@ -225,6 +244,8 @@ paths:
       tags: [genres]
       operationId: createGenre
       summary: Добавить жанр
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -246,6 +267,10 @@ paths:
                   $ref: '#/components/examples/Genre'
         '400':
           $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/GenreAlreadyExists'
         '422':
@@ -259,6 +284,8 @@ paths:
       operationId: renameGenre
       summary: Переименовать жанр
       description: Новое название сразу видно во всех фильмах этого жанра.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -280,6 +307,10 @@ paths:
                   $ref: '#/components/examples/Genre'
         '400':
           $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/GenreNotFound'
         '409':
@@ -291,9 +322,15 @@ paths:
       operationId: deleteGenre
       summary: Удалить жанр
       description: Жанр удаляется, только если он не указан ни в одном фильме.
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Жанр удалён
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/GenreNotFound'
         '409':
@@ -325,6 +362,8 @@ paths:
       tags: [people]
       operationId: createPerson
       summary: Добавить человека
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -346,6 +385,10 @@ paths:
                   $ref: '#/components/examples/Person'
         '400':
           $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
@@ -374,6 +417,8 @@ paths:
       operationId: updatePerson
       summary: Изменить имя
       description: Новое имя сразу видно во всех фильмах с участием человека.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -395,6 +440,10 @@ paths:
                   $ref: '#/components/examples/Person'
         '400':
           $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/PersonNotFound'
         '422':
@@ -404,15 +453,27 @@ paths:
       operationId: deletePerson
       summary: Удалить человека
       description: Человек удаляется, только если он не указан ни в одном фильме.
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Человек удалён
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/PersonNotFound'
         '409':
           $ref: '#/components/responses/PersonInUse'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access-токен из сервиса auth. Нужен для изменений; чтение открыто.
   parameters:
     FilmId:
       name: filmId
@@ -587,6 +648,8 @@ components:
           enum:
             - MALFORMED_REQUEST
             - VALIDATION_FAILED
+            - UNAUTHORIZED
+            - FORBIDDEN
             - FILM_NOT_FOUND
             - GENRE_NOT_FOUND
             - PERSON_NOT_FOUND
@@ -737,6 +800,28 @@ components:
             name: Ума Турман
 
   responses:
+    Unauthorized:
+      description: Токен отсутствует или недоверенный
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            UNAUTHORIZED:
+              value:
+                error: UNAUTHORIZED
+                message: Authentication required
+    Forbidden:
+      description: Роли это действие недоступно
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            FORBIDDEN:
+              value:
+                error: FORBIDDEN
+                message: Access denied
     MalformedRequest:
       description: Тело запроса не является JSON
       content:

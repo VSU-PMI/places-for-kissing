@@ -29,6 +29,8 @@ final class ApiExceptionListener
     private const array ERRORS = [
         MalformedRequest::class => [Response::HTTP_BAD_REQUEST, 'MALFORMED_REQUEST'],
         ValidationFailed::class => [Response::HTTP_UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED'],
+        Unauthorized::class => [Response::HTTP_UNAUTHORIZED, 'UNAUTHORIZED'],
+        Forbidden::class => [Response::HTTP_FORBIDDEN, 'FORBIDDEN'],
         // Ссылка на жанр или человека, которых нет в справочнике, — ошибка данных запроса.
         UnknownFilmReference::class => [Response::HTTP_UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED'],
         FilmNotFound::class => [Response::HTTP_NOT_FOUND, 'FILM_NOT_FOUND'],

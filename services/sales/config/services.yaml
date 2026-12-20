@@ -13,11 +13,21 @@ parameters:
     # Каталог выгрузок app:export, если не передан --dir.
     env(EXPORT_DIR): '%kernel.project_dir%/var/export'
 
+    # Публичный ключ RS256 для проверки токенов, выпущенных сервисом auth.
+    # PEM прямо в переменной (секрет Kubernetes) или путь к файлу (монтирование в Compose).
+    env(JWT_PUBLIC_KEY): ''
+    env(JWT_PUBLIC_KEY_FILE): ''
+    env(JWT_ISSUER): 'auth'
+
 services:
     # default configuration for services in *this* file
     _defaults:
         autowire: true      # Automatically injects dependencies in your services.
         autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+        bind:
+            string $publicKey: '%env(JWT_PUBLIC_KEY)%'
+            string $publicKeyFile: '%env(JWT_PUBLIC_KEY_FILE)%'
+            string $issuer: '%env(JWT_ISSUER)%'
 
     # makes classes in src/ available to be used as services
     # this creates a service per class whose id is the fully-qualified class name

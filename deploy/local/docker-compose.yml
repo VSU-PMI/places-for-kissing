@@ -15,6 +15,11 @@ services:
     env_file: ../../services/catalog/.env
     environment:
       DATABASE_URL: "postgresql://catalog:catalog@catalog-postgres:5432/catalog?serverVersion=16&charset=utf8"
+      # Только публичный ключ RS256: catalog проверяет токены auth, приватный ключ ему не нужен.
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+      JWT_ISSUER: auth
+    volumes:
+      - ./jwt/public.pem:/keys/public.pem:ro
 
     depends_on:
       - catalog-postgres
@@ -33,21 +38,74 @@ services:
     env_file: ../../services/sales/.env
     environment:
       DATABASE_URL: "postgresql://sales:sales@sales-postgres:5432/sales?serverVersion=16&charset=utf8"
+      # Только публичный ключ RS256: sales проверяет токены auth, приватный ключ ему не нужен.
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+      JWT_ISSUER: auth
+    volumes:
+      - ./jwt/public.pem:/keys/public.pem:ro
 
     depends_on:
       - sales-postgres
+
+  auth-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: auth
+      POSTGRES_DB: auth
+    volumes:
+      - auth-postgres-data:/var/lib/postgresql/data
+
+  auth-php:
+    build: ../../services/auth
+    env_file: ../../services/auth/.env
+    environment:
+      DATABASE_URL: "postgresql://auth:auth@auth-postgres:5432/auth?serverVersion=16&charset=utf8"
+      # Ключи RS256 монтируются из ./jwt (не коммитится): приватный ключ держит только auth.
+      JWT_PRIVATE_KEY_FILE: /keys/private.pem
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+    volumes:
+      - ./jwt:/keys:ro
+
+    depends_on:
+      - auth-postgres
+
+  scheduling-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: scheduling
+      POSTGRES_PASSWORD: scheduling
+      POSTGRES_DB: scheduling
+    volumes:
+      - scheduling-postgres-data:/var/lib/postgresql/data
+
+  scheduling-php:
+    build: ../../services/scheduling
+    env_file: ../../services/scheduling/.env
+    environment:
+      DATABASE_URL: "postgresql://scheduling:scheduling@scheduling-postgres:5432/scheduling?serverVersion=16&charset=utf8"
+      CATALOG_BASE_URL: "http://catalog-php:8080"
+    depends_on:
+      - scheduling-postgres
+      - catalog-php
 
   nginx:
     image: nginx:1.27-alpine
     ports:
       - "127.0.0.1:8001:8001"
       - "127.0.0.1:8003:8003"
+      - "127.0.0.1:8005:8005"
+      - "127.0.0.1:8002:8002"
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro
     depends_on:
       - catalog-php
       - sales-php
+      - auth-php
+      - scheduling-php
 
 volumes:
   catalog-postgres-data:
   sales-postgres-data:
+  auth-postgres-data:
+  scheduling-postgres-data:

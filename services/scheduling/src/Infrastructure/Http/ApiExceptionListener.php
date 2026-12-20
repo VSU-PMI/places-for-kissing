@@ -1,0 +1,32 @@
+<?php
+declare(strict_types=1);
+namespace App\Infrastructure\Http;
+use App\Domain\Hall\HallNotFound;
+use App\Domain\Session\InvalidSession;
+use App\Domain\Session\SessionAlreadyOverlaps;
+use App\Domain\Session\SessionNotFound;
+use App\Infrastructure\Catalog\CatalogUnavailable;
+use App\Infrastructure\Catalog\FilmNotFound;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+#[AsEventListener(event: KernelEvents::EXCEPTION)]
+final class ApiExceptionListener
+{
+    private const array ERRORS=[
+        MalformedRequest::class=>[400,'MALFORMED_REQUEST'],
+        ValidationFailed::class=>[422,'VALIDATION_FAILED'],
+        HallNotFound::class=>[404,'HALL_NOT_FOUND'],
+        SessionNotFound::class=>[404,'SESSION_NOT_FOUND'],
+        FilmNotFound::class=>[404,'FILM_NOT_FOUND'],
+        InvalidSession::class=>[422,'INVALID_SESSION'],
+        SessionAlreadyOverlaps::class=>[409,'SESSION_ALREADY_OVERLAPS'],
+        CatalogUnavailable::class=>[503,'CATALOG_UNAVAILABLE'],
+    ];
+    public function __invoke(ExceptionEvent $event): void
+    {
+        $e=$event->getThrowable(); $error=self::ERRORS[$e::class]??null;
+        if ($error!==null) $event->setResponse(new ApiJsonResponse(['error'=>$error[1],'message'=>$e->getMessage()],$error[0]));
+    }
+}
