@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Infrastructure\Scheduling;
+namespace App\Tests\Support;
 
 use App\Domain\Session\Seat;
 use App\Domain\Session\Session;
@@ -10,8 +10,8 @@ use App\Domain\Session\SessionProvider;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Временная замена scheduling: два выдуманных сеанса в зале из трёх рядов (8, 10 и 12 мест).
- * Когда у scheduling появится API, вместо неё нужна реализация SessionProvider с HTTP-запросами.
+ * Замена scheduling в тестах (config/services.yaml, when@test): два выдуманных сеанса в зале
+ * из трёх рядов (8, 10 и 12 мест). В остальных окружениях сеансы берёт SchedulingClient.
  */
 final class StubSessionProvider implements SessionProvider
 {

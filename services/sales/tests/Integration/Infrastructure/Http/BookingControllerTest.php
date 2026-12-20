@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Infrastructure\Http;
 
-use App\Infrastructure\Scheduling\StubSessionProvider;
+use App\Domain\Session\Session;
+use App\Domain\Session\SessionProvider;
+use App\Infrastructure\Scheduling\SchedulingUnavailable;
+use App\Tests\Support\StubSessionProvider;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class BookingControllerTest extends ApiTestCase
 {
@@ -26,6 +30,20 @@ final class BookingControllerTest extends ApiTestCase
         $response = $this->request('GET', '/api/v1/sessions/01900000-0000-7000-8000-0000000000ff/seats');
 
         $this->assertError($response, 404, 'SESSION_NOT_FOUND');
+    }
+
+    public function testUnavailableSchedulingIsReportedAs503(): void
+    {
+        self::getContainer()->set(SessionProvider::class, new class implements SessionProvider {
+            public function find(Uuid $id): ?Session
+            {
+                throw new SchedulingUnavailable();
+            }
+        });
+
+        $response = $this->request('GET', '/api/v1/sessions/' . self::SESSION . '/seats');
+
+        $this->assertError($response, 503, 'SCHEDULING_UNAVAILABLE');
     }
 
     public function testBookingHoldsSeats(): void

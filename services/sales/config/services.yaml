@@ -20,6 +20,9 @@ parameters:
     env(JWT_PUBLIC_KEY_FILE): ''
     env(JWT_ISSUER): 'auth'
 
+    # Адрес scheduling, откуда sales берёт сеансы и схемы залов.
+    env(SCHEDULING_BASE_URL): 'http://scheduling-php:8080'
+
 services:
     # default configuration for services in *this* file
     _defaults:
@@ -37,3 +40,13 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+    App\Infrastructure\Scheduling\SchedulingClient:
+        arguments:
+            $baseUrl: '%env(SCHEDULING_BASE_URL)%'
+
+when@test:
+    services:
+        # В тестах scheduling не поднимается: сеансы и схему мест отдаёт заглушка.
+        App\Tests\Support\StubSessionProvider: ~
+        App\Domain\Session\SessionProvider: '@App\Tests\Support\StubSessionProvider'
