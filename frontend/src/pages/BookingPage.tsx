@@ -13,7 +13,7 @@ import { useSessionInfo } from '../lib/useSessionInfo';
 export function BookingPage() {
   const { bookingId = '' } = useParams();
   const actor = useActor();
-  const booking = useAsync((signal) => salesApi.getBooking(actor, bookingId, signal), [bookingId, actor.id, actor.role]);
+  const booking = useAsync((signal) => salesApi.getBooking(bookingId, signal), [bookingId, actor.id, actor.role]);
   const info = useSessionInfo(booking.data?.sessionId ?? '');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -80,7 +80,7 @@ export function BookingPage() {
 
       {b.status === 'held' && canPay && (
         <div className="actions">
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act(() => salesApi.payBooking(actor, b.id))}>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act(() => salesApi.payBooking(b.id))}>
             Оплатить {formatMoney(b.totalPrice)}
           </button>
           {!confirmCancel ? (
@@ -89,7 +89,7 @@ export function BookingPage() {
             </button>
           ) : (
             <>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => act(() => salesApi.cancelBooking(actor, b.id))}>
+              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => act(() => salesApi.cancelBooking(b.id))}>
                 Да, отменить
               </button>
               <button type="button" className="btn" onClick={() => setConfirmCancel(false)}>

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Actor, Role } from '../api/types';
 import { config } from '../config';
 import { request } from '../lib/http';
-import { readSession, storeSession, type Session } from './session';
+import { onSessionDropped, readSession, storeSession, type Session } from './session';
 
 interface AuthState {
   actor: Actor | null;
@@ -14,6 +14,9 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState(readSession);
+
+  // Сервис ответил UNAUTHORIZED на токен: request() уже стёр сессию, здесь обновляем экраны.
+  useEffect(() => onSessionDropped(() => setSession(null)), []);
 
   useEffect(() => {
     if (!session) return;

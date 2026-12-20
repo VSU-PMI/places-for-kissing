@@ -10,7 +10,7 @@ import { useAsync } from '../lib/useAsync';
 export function MyBookings() {
   const actor = useActor();
   const bookings = useAsync<Booking[]>(async (signal) => {
-    const results = await Promise.allSettled(listMyBookingIds(actor.id).map((id) => salesApi.getBooking(actor, id, signal)));
+    const results = await Promise.allSettled(listMyBookingIds(actor.id).map((id) => salesApi.getBooking(id, signal)));
     return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   }, [actor.id, actor.role]);
 
