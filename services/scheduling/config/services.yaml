@@ -1,0 +1,16 @@
+parameters:
+    env(EXPORT_DIR): '%kernel.project_dir%/var/export'
+    env(CATALOG_BASE_URL): 'http://catalog-php:8080'
+    env(CLEANING_MINUTES): '15'
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+    App\:
+        resource: '../src/'
+    App\Infrastructure\Catalog\CatalogClient:
+        arguments:
+            $baseUrl: '%env(CATALOG_BASE_URL)%'
+    App\Application\Session\SessionHandler:
+        arguments:
+            $cleaningMinutes: '%env(int:CLEANING_MINUTES)%'

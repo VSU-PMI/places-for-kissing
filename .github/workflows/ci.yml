@@ -17,7 +17,7 @@ jobs:
       services: ${{ steps.services.outputs.list }}
     steps:
       - id: services
-        run: echo 'list=["catalog","sales","auth"]' >> "$GITHUB_OUTPUT"
+        run: echo 'list=["catalog","sales","auth","scheduling"]' >> "$GITHUB_OUTPUT"
 
   tests:
     name: Tests (${{ matrix.service }})
@@ -55,7 +55,11 @@ jobs:
           extensions: pdo_pgsql
           coverage: none
       - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
+        run: |
+          if [[ ! -f .env && -f .env.example ]]; then
+            cp .env.example .env
+          fi
+          composer install --no-interaction --prefer-dist --no-progress
       - name: Run unit tests
         run: composer test:unit
       - name: Apply test migrations
@@ -94,7 +98,7 @@ jobs:
   verify-deploy:
     name: Verify Helm deployment in kind
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
-    needs: publish
+    needs: [prepare, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -103,6 +107,7 @@ jobs:
     env:
       NAMESPACE: places-for-kissing
       KIND_CLUSTER: ci
+      SERVICES: ${{ join(fromJSON(needs.prepare.outputs.services), ' ') }}
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v5.1.0
@@ -135,7 +140,7 @@ jobs:
           kubectl -n "$NAMESPACE" create secret generic ghcr \
             --type=kubernetes.io/dockerconfigjson \
             --from-file=".dockerconfigjson=$auth_dir/config.json"
-          for service in catalog sales auth; do
+          for service in $SERVICES; do
             password=$(openssl rand -hex 24)
             app_secret=$(openssl rand -hex 32)
             secret_args=(
@@ -164,14 +169,14 @@ jobs:
           done
       - name: Install PostgreSQL releases
         run: |
-          for service in catalog sales auth; do
+          for service in $SERVICES; do
             helm upgrade --install "$service-postgres" deploy/helm/postgresql --namespace "$NAMESPACE" \
               --set-string "database=$service" --set-string "existingSecret=$service-env" \
               --wait --timeout 2m
           done
       - name: Install application releases
         run: |
-          for service in catalog sales auth; do
+          for service in $SERVICES; do
             helm upgrade --install "$service" "services/$service/helm" --namespace "$NAMESPACE" \
               --set-string "imageRepository=ghcr.io/${GITHUB_REPOSITORY,,}/$service" \
               --set-string "imageTag=$GITHUB_SHA" \
@@ -181,7 +186,8 @@ jobs:
       - name: Check application health through Kubernetes Services
         run: |
           kubectl -n "$NAMESPACE" exec deployment/catalog -- php -r '
-          foreach (["http://catalog:8080/health", "http://sales:8080/health", "http://auth:8080/health"] as $url) {
+          foreach (array_slice($argv, 1) as $service) {
+              $url = "http://{$service}:8080/health";
               $body = file_get_contents($url, false, stream_context_create([
                   "http" => ["timeout" => 10, "ignore_errors" => true],
               ]));
@@ -191,7 +197,7 @@ jobs:
                   exit(1);
               }
           }
-          '
+          ' $SERVICES
       - name: Show Kubernetes diagnostics on failure
         if: failure()
         run: |
