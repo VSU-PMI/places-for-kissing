@@ -2,10 +2,19 @@ parameters:
     env(EXPORT_DIR): '%kernel.project_dir%/var/export'
     env(CATALOG_BASE_URL): 'http://catalog-php:8080'
     env(CLEANING_MINUTES): '15'
+    # Публичный ключ RS256 для проверки токенов, выпущенных сервисом auth.
+    # PEM прямо в переменной (секрет Kubernetes) или путь к файлу (монтирование в Compose).
+    env(JWT_PUBLIC_KEY): ''
+    env(JWT_PUBLIC_KEY_FILE): ''
+    env(JWT_ISSUER): 'auth'
 services:
     _defaults:
         autowire: true
         autoconfigure: true
+        bind:
+            string $publicKey: '%env(JWT_PUBLIC_KEY)%'
+            string $publicKeyFile: '%env(JWT_PUBLIC_KEY_FILE)%'
+            string $issuer: '%env(JWT_ISSUER)%'
     App\:
         resource: '../src/'
     App\Infrastructure\Catalog\CatalogClient:
