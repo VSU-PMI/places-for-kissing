@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Http;
+
+use App\Infrastructure\Security\InvalidToken;
+use App\Infrastructure\Security\JwtVerifier;
+use Symfony\Component\HttpFoundation\Request;
+
+/**
+ * Достаёт пользователя из access-токена в заголовке Authorization: Bearer <jwt>.
+ * Чтение каталога (GET) доступно без токена; изменения требуют роль admin.
+ */
+final readonly class CurrentUser
+{
+    public function __construct(
+        private JwtVerifier $verifier,
+    ) {
+    }
+
+    /**
+     * @throws Unauthorized если токена нет или он недоверенный
+     */
+    public function authenticate(Request $request): Actor
+    {
+        $header = (string) $request->headers->get('Authorization');
+        if (!str_starts_with($header, 'Bearer ')) {
+            throw new Unauthorized();
+        }
+
+        try {
+            $verified = $this->verifier->verify(substr($header, 7));
+        } catch (InvalidToken) {
+            throw new Unauthorized();
+        }
+
+        return new Actor($verified->userId, $verified->role);
+    }
+
+    /**
+     * @throws Unauthorized
+     * @throws Forbidden    если роль пользователя не совпадает с требуемой
+     */
+    public function requireRole(Request $request, string $role): Actor
+    {
+        $actor = $this->authenticate($request);
+        if ($actor->role !== $role) {
+            throw new Forbidden();
+        }
+
+        return $actor;
+    }
+}
