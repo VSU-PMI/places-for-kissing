@@ -8,7 +8,6 @@ import { BackLink, ErrorBox, Loading } from '../components/ui';
 import { config } from '../config';
 import { errorText, isErrorCode } from '../lib/errors';
 import { formatDateTime, formatDuration, formatMoney, plural } from '../lib/format';
-import { rememberBooking } from '../lib/myBookings';
 import { useAsync } from '../lib/useAsync';
 import { useSessionInfo } from '../lib/useSessionInfo';
 
@@ -54,7 +53,6 @@ export function SessionPage() {
       const booking = isCashier
         ? await salesApi.sellSeats(sessionId, selected)
         : await salesApi.createBooking(sessionId, selected);
-      rememberBooking(actor.id, booking.id);
       navigate(`/bookings/${booking.id}`);
     } catch (error) {
       setProblem(errorText(error));

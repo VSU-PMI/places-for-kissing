@@ -2,25 +2,23 @@ import { Link } from 'react-router-dom';
 import { salesApi } from '../api/sales';
 import type { Booking } from '../api/types';
 import { useActor } from '../auth/AuthContext';
-import { Empty, Loading, PageHead, StatusBadge } from '../components/ui';
+import { Empty, ErrorBox, Loading, PageHead, StatusBadge } from '../components/ui';
 import { formatDateTime, formatMoney, plural } from '../lib/format';
-import { listMyBookingIds } from '../lib/myBookings';
 import { useAsync } from '../lib/useAsync';
 
+/** Брони зрителя из sales: список хранится на сервере и одинаков на любом устройстве. */
 export function MyBookings() {
   const actor = useActor();
-  const bookings = useAsync<Booking[]>(async (signal) => {
-    const results = await Promise.allSettled(listMyBookingIds(actor.id).map((id) => salesApi.getBooking(id, signal)));
-    return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-  }, [actor.id, actor.role]);
+  const bookings = useAsync<Booking[]>((signal) => salesApi.listMyBookings(signal), [actor.id]);
 
   return (
     <>
       <PageHead title="Мои брони" />
       {bookings.loading && !bookings.data && <Loading />}
+      {bookings.error != null && <ErrorBox error={bookings.error} onRetry={bookings.reload} />}
       {bookings.data?.length === 0 && (
         <Empty title="Броней пока нет">
-          Выберите фильм в <Link to="/">афише</Link> и забронируйте места. Список хранится в этом браузере.
+          Выберите фильм в <Link to="/">афише</Link> и забронируйте места.
         </Empty>
       )}
       <ul className="booking-list">

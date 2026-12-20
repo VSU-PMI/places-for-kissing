@@ -181,10 +181,73 @@ final class BookingFlowTest extends ApiTestCase
         self::assertSame([], $this->responseBody()['items']);
     }
 
-    public function testCodeIsRequiredAndForCashiersOnly(): void
+    public function testCashierMustGiveCode(): void
     {
         $this->assertError($this->as(self::CASHIER, 'cashier')->request('GET', '/api/v1/bookings'), 422, 'VALIDATION_FAILED');
-        $this->assertError($this->as(self::VIEWER)->request('GET', '/api/v1/bookings?code=ABC234'), 403, 'FORBIDDEN');
+    }
+
+    public function testViewerListsOwnBookingsNewestFirst(): void
+    {
+        $older = $this->book([[1, 1]]);
+        $newer = $this->book([[1, 2]]);
+        $this->as(self::OTHER_VIEWER);
+        self::assertSame(201, $this->bookRaw([[2, 1]])->getStatusCode());
+        // Время создания хранится до секунды: разводим брони явно, чтобы порядок не зависел от скорости теста.
+        self::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->executeStatement("UPDATE booking SET created_at = created_at - interval '1 hour' WHERE id = ?", [$older]);
+
+        $response = $this->as(self::VIEWER)->request('GET', '/api/v1/bookings');
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame([$newer, $older], array_column($this->responseBody()['items'], 'id'));
+    }
+
+    public function testViewerListShowsCancelledAndExpiredBookings(): void
+    {
+        $cancelled = $this->book([[1, 1]]);
+        $this->as(self::VIEWER)->request('DELETE', "/api/v1/bookings/$cancelled");
+        $expired = $this->book([[1, 2]]);
+        $this->expireAllBookings();
+
+        $this->as(self::VIEWER)->request('GET', '/api/v1/bookings');
+
+        $statuses = array_column($this->responseBody()['items'], 'status', 'id');
+        self::assertSame(['cancelled', 'expired'], [$statuses[$cancelled], $statuses[$expired]]);
+    }
+
+    public function testViewerWithoutBookingsGetsEmptyList(): void
+    {
+        $this->book([[1, 1]]);
+
+        $response = $this->as(self::OTHER_VIEWER)->request('GET', '/api/v1/bookings');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame([], $this->responseBody()['items']);
+    }
+
+    public function testViewerFindsOnlyOwnBookingByCode(): void
+    {
+        $id = $this->book([[1, 1]]);
+        $this->as(self::VIEWER)->request('GET', "/api/v1/bookings/$id");
+        $code = $this->responseBody()['code'];
+
+        $this->as(self::VIEWER)->request('GET', '/api/v1/bookings?code=' . strtolower($code));
+        self::assertSame([$id], array_column($this->responseBody()['items'], 'id'));
+
+        $this->as(self::OTHER_VIEWER)->request('GET', '/api/v1/bookings?code=' . $code);
+        self::assertSame([], $this->responseBody()['items']);
+    }
+
+    public function testBlankCodeIsRejected(): void
+    {
+        $this->assertError($this->as(self::VIEWER)->request('GET', '/api/v1/bookings?code=%20'), 422, 'VALIDATION_FAILED');
+    }
+
+    public function testAnonymousCannotListBookings(): void
+    {
+        $this->client->setServerParameters([]);
+
+        $this->assertError($this->request('GET', '/api/v1/bookings'), 401, 'UNAUTHORIZED');
     }
 
     private function as(string $userId, string $role = 'viewer'): self

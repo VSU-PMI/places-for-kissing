@@ -19,6 +19,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'booking')]
 #[ORM\UniqueConstraint(name: 'uniq_booking_code', columns: ['code'])]
 #[ORM\Index(name: 'idx_booking_session', columns: ['session_id'])]
+#[ORM\Index(name: 'idx_booking_user', columns: ['user_id', 'created_at'])]
 class Booking
 {
     /** Без похожих символов 0/O и 1/I/L: код диктуют кассиру. */

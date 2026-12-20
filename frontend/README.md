@@ -22,12 +22,14 @@ Vite проксирует запросы, поэтому CORS на бэкенд�
 | `/scheduling-api` | `http://localhost:8002` | `SCHEDULING_PROXY` |
 | `/sales-api` | `http://localhost:8003` | `SALES_PROXY` |
 
-В Compose клиент уже входит в состав (http://localhost:8000), в Kubernetes ставится чартом `helm/`:
+В Compose клиент уже входит в состав (http://localhost:8000). CI образ фронта не публикует, поэтому в Kubernetes его собирают локально и ставят чартом `helm/`:
 
 ```bash
+docker build -t pfk-local/frontend:local frontend
 helm upgrade --install frontend frontend/helm -n places-for-kissing \
-  --set-string "imageTag=${IMAGE_TAG:?Укажи тег образа}" --set 'imagePullSecrets[0].name=ghcr' --wait
-kubectl -n places-for-kissing port-forward svc/frontend 3000:8080
+  --set-string imageRepository=pfk-local/frontend --set-string imageTag=local \
+  --set imagePullPolicy=Never --wait
+kubectl -n places-for-kissing port-forward svc/frontend 8000:8080
 ```
 
 ## Что есть на экране
@@ -53,12 +55,12 @@ kubectl -n places-for-kissing port-forward svc/frontend 3000:8080
 `src/lib/http.ts` добавляет `Authorization: Bearer <токен>` к каждому запросу, если пользователь вошёл; какие операции требуют роли, решает сервис.
 Если сервис отвечает `401 UNAUTHORIZED` на токен (например, сменился ключ `auth`), клиент забывает вход и предлагает войти снова.
 Роль на экранах берётся только из `useAuth()`.
+«Мои брони» берутся из `sales` (`GET /api/v1/bookings` без `code`), поэтому список одинаков на любом устройстве.
 
 Чего нет в API, и как клиент обходится:
 
 | Чего нет | Как сейчас |
 |---|---|
-| Список броней зрителя (`GET /api/v1/bookings` доступен только кассиру) | Идентификаторы своих броней запоминаются в `localStorage` этого браузера (`src/lib/myBookings.ts`) |
 | Экран заведения кассиров и администраторов | `POST /api/v1/users` в `auth` есть, экрана нет |
 | Поля аудита и журнал изменений (п. 6) | Экрана журнала нет |
 
@@ -71,7 +73,7 @@ kubectl -n places-for-kissing port-forward svc/frontend 3000:8080
 | `src/lib/` | HTTP-обёртка с токеном и единым форматом ошибок, форматирование денег и дат, подсказка о пересечении сеансов |
 | `src/pages/` | Экраны. `admin/` и `cashier/` — по ролям |
 | `src/components/` | Схема мест, билеты, таймер брони |
-| `src/test/` | Тесты: HTTP-слой и токен, схема мест, пересечения сеансов, сценарий бронирования |
+| `src/test/` | Тесты: HTTP-слой и токен, схема мест, пересечения сеансов, сценарий бронирования, «Мои брони» |
 
 Деньги приходят в копейках (`45000` — 450 ₽), даты в UTC, показываются в часовом поясе браузера.
 Бронь живёт 15 минут (настраивается на сервере); клиент показывает оставшееся время по `expiresAt`.

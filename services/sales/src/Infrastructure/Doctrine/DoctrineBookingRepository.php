@@ -49,6 +49,13 @@ final readonly class DoctrineBookingRepository implements BookingRepository
         return $this->entityManager->getRepository(Booking::class)->findOneBy(['code' => $code]);
     }
 
+    public function findByUser(Uuid $userId): array
+    {
+        // Время создания хранится с точностью до секунды; при равном времени порядок задаёт id (UUID v7 растёт со временем).
+        return array_values($this->entityManager->getRepository(Booking::class)
+            ->findBy(['userId' => $userId], ['createdAt' => 'DESC', 'id' => 'DESC']));
+    }
+
     public function modify(Uuid $id, callable $change): Booking
     {
         return $this->entityManager->wrapInTransaction(function () use ($id, $change): Booking {

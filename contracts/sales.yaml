@@ -92,18 +92,23 @@ paths:
       tags:
       - bookings
       operationId: findBookings
-      summary: Найти бронь по коду (кассир)
+      summary: Свои брони (зритель) или бронь по коду (кассир)
+      description: |-
+        Зритель без `code` получает все свои брони, с `code` — свою бронь с этим кодом.
+        Кассир ищет любую бронь, но только по коду: без `code` ответ 422.
+        Брони в любом статусе, новые сверху.
       security:
       - bearerAuth: []
       parameters:
       - name: code
         in: query
-        required: true
+        required: false
+        description: Код брони, регистр не важен. Обязателен для кассира
         schema:
           type: string
       responses:
         '200':
-          description: Пустой список, если брони нет
+          description: Брони, новые сверху. Пустой список, если ничего не найдено
           content:
             application/json:
               schema:
