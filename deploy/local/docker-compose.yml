@@ -38,6 +38,8 @@ services:
     env_file: ../../services/sales/.env
     environment:
       DATABASE_URL: "postgresql://sales:sales@sales-postgres:5432/sales?serverVersion=16&charset=utf8"
+      # Сеансы и схемы залов sales берёт из scheduling.
+      SCHEDULING_BASE_URL: "http://scheduling-php:8080"
       # Только публичный ключ RS256: sales проверяет токены auth, приватный ключ ему не нужен.
       JWT_PUBLIC_KEY_FILE: /keys/public.pem
       JWT_ISSUER: auth
@@ -46,6 +48,7 @@ services:
 
     depends_on:
       - sales-postgres
+      - scheduling-php
 
   auth-postgres:
     image: postgres:16-alpine

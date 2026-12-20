@@ -3,6 +3,8 @@ imageTag: ""
 imagePullPolicy: IfNotPresent
 imagePullSecrets: []
 existingSecret: sales-env
+# Адрес scheduling, откуда sales берёт сеансы и схемы залов.
+schedulingBaseUrl: http://scheduling:8080
 export:
   enabled: false
   schedule: "0 3 * * 0"

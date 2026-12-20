@@ -31,6 +31,8 @@ spec:
               value: "0"
             - name: DEFAULT_URI
               value: "http://sales:8080"
+            - name: SCHEDULING_BASE_URL
+              value: {{ .Values.schedulingBaseUrl | quote }}
           readinessProbe:
             httpGet:
               path: /health
