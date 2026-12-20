@@ -1,4 +1,4 @@
-﻿# Scheduling
+# Scheduling
 
 Сервис залов и расписания кинотеатра. Реализован на PHP 8.4 / Symfony 7 / Doctrine ORM и использует отдельную PostgreSQL.
 
