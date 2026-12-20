@@ -1,0 +1,346 @@
+openapi: 3.0.3
+
+info:
+  title: auth
+  version: 1.0.0
+  description: |
+    Сервис `auth`: вход в систему и роли (администратор, кассир, зритель).
+
+    Кто использует:
+
+    - веб-клиент и мобильный клиент получают access-токен и шлют его остальным сервисам;
+    - `catalog` и `sales` проверяют этот токен и достают из него пользователя и роль.
+
+    Правила:
+
+    - зритель регистрируется сам (`POST /api/v1/auth/register`), роль всегда `viewer`;
+    - администраторов и кассиров заводит администратор (`POST /api/v1/users`);
+    - первый администратор создаётся консольной командой `app:create-admin`.
+
+    Токен: подписанный RS256 JWT в заголовке `Authorization: Bearer <jwt>`. Клеймы `iss`, `sub`
+    (идентификатор пользователя), `role`, `iat`, `exp`. Access-токен без refresh: по истечении — повторный вход.
+
+    Ошибки возвращаются в едином формате `{"error": "КОД", "message": "Описание"}`.
+
+servers:
+  - url: http://localhost:8005
+    description: Локальный запуск
+
+tags:
+  - name: auth
+    description: Вход и саморегистрация
+  - name: users
+    description: Управление пользователями администратором
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Саморегистрация зрителя
+      description: Создаёт пользователя с ролью viewer. Доступно без токена.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+            examples:
+              viewer:
+                value:
+                  login: moviefan
+                  password: s3cret-pass
+      responses:
+        '201':
+          description: Зритель зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              examples:
+                viewer:
+                  $ref: '#/components/examples/ViewerUser'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '409':
+          $ref: '#/components/responses/LoginAlreadyTaken'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Вход по логину и паролю
+      description: Возвращает access-токен и данные пользователя. Доступно без токена.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+            examples:
+              viewer:
+                value:
+                  login: moviefan
+                  password: s3cret-pass
+      responses:
+        '200':
+          description: Вход выполнен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      operationId: me
+      summary: Текущий пользователь
+      description: Возвращает пользователя, которому принадлежит токен.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Текущий пользователь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              examples:
+                viewer:
+                  $ref: '#/components/examples/ViewerUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+
+  /api/v1/users:
+    post:
+      tags: [users]
+      operationId: createUser
+      summary: Создать пользователя
+      description: Заводит пользователя с указанной ролью. Доступно только администратору.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserInput'
+            examples:
+              cashier:
+                value:
+                  login: boxoffice1
+                  password: s3cret-pass
+                  role: cashier
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              examples:
+                cashier:
+                  $ref: '#/components/examples/CashierUser'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/LoginAlreadyTaken'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access-токен из операции login.
+
+  schemas:
+    Role:
+      type: string
+      enum:
+        - admin
+        - cashier
+        - viewer
+      description: Роль пользователя
+
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [login, password]
+      properties:
+        login:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
+
+    CreateUserInput:
+      type: object
+      additionalProperties: false
+      required: [login, password, role]
+      properties:
+        login:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
+        role:
+          $ref: '#/components/schemas/Role'
+
+    User:
+      type: object
+      required: [id, login, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+
+    TokenResponse:
+      type: object
+      required: [token, expiresAt, user]
+      properties:
+        token:
+          type: string
+          description: Подписанный RS256 JWT
+        expiresAt:
+          type: string
+          format: date-time
+          description: Момент истечения токена, ISO 8601
+        user:
+          $ref: '#/components/schemas/User'
+
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum:
+            - MALFORMED_REQUEST
+            - VALIDATION_FAILED
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - INVALID_CREDENTIALS
+            - LOGIN_ALREADY_TAKEN
+            - USER_NOT_FOUND
+          description: Код ошибки для программ
+        message:
+          type: string
+          description: Описание ошибки для человека, на английском
+
+  examples:
+    ViewerUser:
+      value:
+        id: 0193a4b0-7c1e-7a2b-9c3d-4e5f60718293
+        login: moviefan
+        role: viewer
+    CashierUser:
+      value:
+        id: 0193a4b0-8d2f-7b3c-ad4e-5f6071829304
+        login: boxoffice1
+        role: cashier
+
+  responses:
+    MalformedRequest:
+      description: Тело запроса не является корректным JSON-объектом
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            MALFORMED_REQUEST:
+              value:
+                error: MALFORMED_REQUEST
+                message: Request body must be a JSON object
+    ValidationFailed:
+      description: Данные запроса не прошли проверку
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            VALIDATION_FAILED:
+              value:
+                error: VALIDATION_FAILED
+                message: 'password: This value is too short.'
+    Unauthorized:
+      description: Токен отсутствует или недоверенный
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            UNAUTHORIZED:
+              value:
+                error: UNAUTHORIZED
+                message: Authentication required
+    Forbidden:
+      description: Роли это действие недоступно
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            FORBIDDEN:
+              value:
+                error: FORBIDDEN
+                message: Access denied
+    InvalidCredentials:
+      description: Неверный логин или пароль
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            INVALID_CREDENTIALS:
+              value:
+                error: INVALID_CREDENTIALS
+                message: Invalid login or password
+    LoginAlreadyTaken:
+      description: Логин уже занят
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            LOGIN_ALREADY_TAKEN:
+              value:
+                error: LOGIN_ALREADY_TAKEN
+                message: 'Login already taken: moviefan'
+    UserNotFound:
+      description: Пользователь не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            USER_NOT_FOUND:
+              value:
+                error: USER_NOT_FOUND
+                message: User not found
