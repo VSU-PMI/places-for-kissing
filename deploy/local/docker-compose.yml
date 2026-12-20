@@ -38,6 +38,11 @@ services:
     env_file: ../../services/sales/.env
     environment:
       DATABASE_URL: "postgresql://sales:sales@sales-postgres:5432/sales?serverVersion=16&charset=utf8"
+      # Только публичный ключ RS256: sales проверяет токены auth, приватный ключ ему не нужен.
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+      JWT_ISSUER: auth
+    volumes:
+      - ./jwt/public.pem:/keys/public.pem:ro
 
     depends_on:
       - sales-postgres
