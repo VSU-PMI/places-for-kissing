@@ -4,35 +4,39 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http;
 
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use App\Infrastructure\Security\InvalidToken;
+use App\Infrastructure\Security\JwtVerifier;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Временная замена входа: пользователь и роль берутся из заголовков X-User-Id и X-User-Role.
- * Подделать их может кто угодно, поэтому в prod заголовки не принимаются.
+ * Достаёт пользователя из access-токена в заголовке Authorization: Bearer <jwt>.
+ * Токены выпускает сервис auth, sales проверяет их публичным ключом (RS256); в базу auth не ходит.
  */
 final readonly class CurrentUser
 {
     public function __construct(
-        #[Autowire('%kernel.environment%')]
-        private string $environment,
+        private JwtVerifier $verifier,
     ) {
     }
 
     /**
-     * @throws Unauthorized
+     * @throws Unauthorized если токена нет или он недоверенный
      */
     public function authenticate(Request $request): Actor
     {
-        $id = (string) $request->headers->get('X-User-Id');
-        $role = $request->headers->get('X-User-Role');
-
-        if ($this->environment === 'prod' || !Uuid::isValid($id) || !in_array($role, ['viewer', 'cashier'], true)) {
+        $header = (string) $request->headers->get('Authorization');
+        if (!str_starts_with($header, 'Bearer ')) {
             throw new Unauthorized();
         }
 
-        return new Actor(Uuid::fromString($id), $role);
+        try {
+            $verified = $this->verifier->verify(substr($header, 7));
+        } catch (InvalidToken) {
+            throw new Unauthorized();
+        }
+
+        return new Actor($verified->userId, $verified->role);
     }
 
     /**
