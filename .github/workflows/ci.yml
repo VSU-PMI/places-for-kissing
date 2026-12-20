@@ -55,11 +55,7 @@ jobs:
           extensions: pdo_pgsql
           coverage: none
       - name: Install dependencies
-        run: |
-          if [[ ! -f .env && -f .env.example ]]; then
-            cp .env.example .env
-          fi
-          composer install --no-interaction --prefer-dist --no-progress
+        run: composer install --no-interaction --prefer-dist --no-progress
       - name: Run unit tests
         run: composer test:unit
       - name: Apply test migrations
