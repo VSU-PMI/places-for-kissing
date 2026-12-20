@@ -228,6 +228,27 @@ done
 
 Каждый CronJob запускает `app:export` в отдельном Pod и пишет JSON на свой PVC (`catalog-backups` или `sales-backups`). После успешной записи остаются четыре файла с самыми свежими датами (`export.retentionCount`). Если новая выгрузка не записалась, старые файлы не удаляются. На томе должно хватать места и на новую копию до очистки. Для ручного запуска, например: `kubectl -n places-for-kissing create job --from=cronjob/catalog-export catalog-export-manual`. Проверь статус Job и его логи. Восстановление — отдельная ручная команда `app:restore` с выбранным файлом. Удаление Helm-релиза может удалить и том выгрузок; перед удалением скопируй JSON за пределы кластера.
 
+## Логи и метрики
+
+Сервисы пишут структурированные JSON-логи в stderr, nginx — в stdout. В Grafana открой дашборд `PFK Overview` или Explore. Для связи записей nginx и приложения возьми `X-Request-ID` из HTTP-ответа и выполни в Loki запрос `{service=~"frontend|nginx|sales"} | json | request_id="<ID>"`. У записей есть `duration_ms` и `error_code`. Экспорт и восстановление пишут итог в лог, но не публикуют метрики.
+
+**Compose.** К обычной команде запуска добавь файл и профиль:
+
+```sh
+docker compose -f deploy/local/docker-compose.yml -f deploy/observability/compose.yaml --profile observability up -d --build
+```
+
+Grafana доступна на `http://localhost:3000` (порт переопределяется `PFK_GRAFANA_PORT`). Задай `PFK_GRAFANA_ADMIN_PASSWORD` при первом запуске; значение по умолчанию предназначено только для локального стенда. Alloy и Docker Exporter используют Docker socket, обращаться с которым нужно как с привилегированным доступом даже при монтировании `:ro`. При необходимости укажи `PFK_DOCKER_SOCKET` и GID сокета `PFK_DOCKER_SOCKET_GID`. Запускай этот профиль только в доверенном локальном окружении.
+
+**Kubernetes.** В namespace с приложениями создай Secret `monitoring-grafana-admin` с ключом `admin-password`, затем установи отдельный релиз:
+
+```sh
+helm upgrade --install monitoring deploy/helm/observability -n places-for-kissing --wait
+kubectl -n places-for-kissing port-forward svc/monitoring-grafana 3000:3000
+```
+
+Рестарты собирает kube-state-metrics. Для CPU и памяти в доверенном локальном кластере дополнительно включи `--set kubeletResourceMetrics=true`: этот режим выдаёт сборщику доступ `nodes/proxy`, по умолчанию он отключён. Без настройки `storage` данные мониторинга временные. В каждом окружении `/metrics` опрашивается внутри сети; публичные nginx-прокси его не отдают. Helm-конфигурация рассчитана на текущие релизы с одной репликой на сервис.
+
 ## Доска задач
 
 Задачи ведутся в GitHub Projects (обсуждение).

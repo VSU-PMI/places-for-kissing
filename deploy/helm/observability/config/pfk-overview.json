@@ -1,0 +1,244 @@
+{
+  "uid": "pfk-overview",
+  "title": "PFK Overview",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Backend scrape status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"pfk-backend\"}",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Container logs",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "pfk-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service=~\"auth|catalog|sales|scheduling|frontend|nginx\"}",
+          "legendFormat": "",
+          "datasource": {
+            "type": "loki",
+            "uid": "pfk-loki"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "HTTP requests / sec",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate(app_http_requests_total{job=\"pfk-backend\"}[5m]))",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "HTTP request p95 (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (service, le) (rate(app_http_request_duration_seconds_bucket{job=\"pfk-backend\"}[5m])))",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Container restarts",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container) (kube_pod_container_status_restarts_total) or sum by (container) (docker_container_restarts_total)",
+          "legendFormat": "{{container}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Container CPU (cores)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container) (rate(container_cpu_usage_seconds_total[5m])) or sum by (container) (rate(docker_container_cpu_usage_seconds_total[5m]))",
+          "legendFormat": "{{container}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Container memory (bytes)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container) (container_memory_working_set_bytes) or sum by (container) (docker_container_memory_usage_bytes)",
+          "legendFormat": "{{container}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "HTTP 5xx share",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate(app_http_requests_total{job=\"pfk-backend\",status=~\"5..\"}[5m])) / sum by (service) (rate(app_http_requests_total{job=\"pfk-backend\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Booking and payment outcomes",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "pfk-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (route, status) (increase(app_http_requests_total{job=\"pfk-backend\",route=~\"booking_create|booking_pay|sale_create\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "pfk-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

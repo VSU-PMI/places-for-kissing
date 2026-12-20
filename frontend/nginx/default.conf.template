@@ -7,6 +7,10 @@ server {
     # Благодаря этому контейнер запускается, даже если сервиса scheduling ещё нет.
     resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
 
+    location ~ ^/(?:auth|catalog|sales|scheduling)-api/metrics/?$ {
+        return 404;
+    }
+
     # Настройки клиента на время выполнения: режим расписания переключается без пересборки.
     location = /config.js {
         default_type application/javascript;
@@ -18,6 +22,7 @@ server {
         set $upstream "${AUTH_UPSTREAM}";
         rewrite ^/auth-api/(.*)$ /$1 break;
         proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
@@ -26,6 +31,7 @@ server {
         set $upstream "${CATALOG_UPSTREAM}";
         rewrite ^/catalog-api/(.*)$ /$1 break;
         proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
@@ -34,6 +40,7 @@ server {
         set $upstream "${SALES_UPSTREAM}";
         rewrite ^/sales-api/(.*)$ /$1 break;
         proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
@@ -42,6 +49,7 @@ server {
         set $upstream "${SCHEDULING_UPSTREAM}";
         rewrite ^/scheduling-api/(.*)$ /$1 break;
         proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $scheme;
     }

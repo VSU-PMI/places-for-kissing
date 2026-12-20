@@ -9,10 +9,12 @@ namespace App\Infrastructure\Catalog;
  */
 
 use App\Domain\Film\FilmProvider;
+use App\Infrastructure\Observability\RequestId;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 final readonly class CatalogClient implements FilmProvider
 {
-    public function __construct(private string $baseUrl)
+    public function __construct(private string $baseUrl, private RequestStack $requests)
     {
     }
 
@@ -20,7 +22,14 @@ final readonly class CatalogClient implements FilmProvider
     public function getFilm(string $id): array
     {
         $url = rtrim($this->baseUrl, '/') . '/api/v1/films/' . $id;
-        $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 5, 'ignore_errors' => true, 'header' => "Accept: application/json\r\n"]]);
+        $request = $this->requests->getMainRequest();
+        $id = $request === null ? RequestId::generate() : RequestId::get($request);
+        $context = stream_context_create(['http' => [
+            'method' => 'GET',
+            'timeout' => 5,
+            'ignore_errors' => true,
+            'header' => ['Accept: application/json', RequestId::HEADER . ': ' . $id],
+        ]]);
         $body = @file_get_contents($url, false, $context);
         $status = 0;
         foreach ($http_response_header ?? [] as $header) {

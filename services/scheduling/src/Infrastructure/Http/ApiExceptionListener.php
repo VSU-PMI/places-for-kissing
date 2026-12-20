@@ -10,6 +10,7 @@ use App\Domain\Session\SessionAlreadyOverlaps;
 use App\Domain\Session\SessionNotFound;
 use App\Infrastructure\Catalog\CatalogUnavailable;
 use App\Infrastructure\Catalog\FilmNotFound;
+use App\Infrastructure\Observability\HttpObserver;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -33,6 +34,7 @@ final class ApiExceptionListener
         $e = $event->getThrowable();
         $error = self::ERRORS[$e::class] ?? null;
         if ($error !== null) {
+            $event->getRequest()->attributes->set(HttpObserver::ERROR_CODE, $error[1]);
             $event->setResponse(new ApiJsonResponse(['error' => $error[1], 'message' => $e->getMessage()], $error[0]));
         }
     }

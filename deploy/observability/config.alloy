@@ -1,0 +1,42 @@
+discovery.docker "pfk" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("PFK_COMPOSE_PROJECT")]
+  }
+}
+
+discovery.relabel "pfk" {
+  targets = discovery.docker.pfk.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "(auth-php|catalog-php|sales-php|scheduling-php|frontend|nginx)"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "(.*?)(-php)?"
+    target_label  = "service"
+    replacement   = "$1"
+  }
+}
+
+loki.source.docker "pfk" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.pfk.output
+  labels     = { environment = "local" }
+  forward_to = [loki.process.pfk.receiver]
+}
+
+loki.process "pfk" {
+  stage.label_keep {
+    values = ["service", "environment"]
+  }
+  forward_to = [loki.write.pfk.receiver]
+}
+
+loki.write "pfk" {
+  endpoint {
+    url = "http://observability-loki:3100/loki/api/v1/push"
+  }
+}
