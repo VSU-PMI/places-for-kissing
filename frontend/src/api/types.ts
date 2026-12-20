@@ -1,4 +1,4 @@
-// Типы повторяют contracts/catalog.yaml и contracts/sales.yaml.
+// Типы повторяют contracts/catalog.yaml, contracts/sales.yaml и contracts/scheduling.yaml.
 
 export type FilmStatus = 'in_rotation' | 'withdrawn';
 export const AGE_RATINGS = ['0+', '6+', '12+', '16+', '18+'] as const;
@@ -70,7 +70,7 @@ export interface Booking {
 }
 
 export type Role = 'viewer' | 'cashier' | 'admin';
-/** Пользователь для заголовков X-User-Id и X-User-Role. */
+/** Пользователь из ответа auth (User в contracts/auth.yaml): id совпадает с sub токена. */
 export interface Actor {
   id: string;
   role: Role;

@@ -2,8 +2,6 @@ imageRepository: ghcr.io/vsu-pmi/places-for-kissing/frontend
 imageTag: ""
 imagePullPolicy: IfNotPresent
 imagePullSecrets: []
-# mock — залы и сеансы хранятся в браузере (пока нет сервиса scheduling), api — запросы в scheduling.
-schedulingMode: mock
 upstreams:
   auth: ""
   catalog: ""

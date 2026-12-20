@@ -12,8 +12,7 @@ ENV NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local \
     AUTH_UPSTREAM=http://auth:8080 \
     CATALOG_UPSTREAM=http://catalog:8080 \
     SALES_UPSTREAM=http://sales:8080 \
-    SCHEDULING_UPSTREAM=http://scheduling:8080 \
-    SCHEDULING_MODE=mock
+    SCHEDULING_UPSTREAM=http://scheduling:8080
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/observability.conf /etc/nginx/conf.d/00-observability.conf
 COPY --from=build /app/dist /usr/share/nginx/html

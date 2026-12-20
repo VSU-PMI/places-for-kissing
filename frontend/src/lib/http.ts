@@ -1,5 +1,4 @@
-import type { Actor } from '../api/types';
-import { readSession } from '../auth/session';
+import { dropSession, readSession } from '../auth/session';
 
 export class ApiError extends Error {
   constructor(
@@ -16,16 +15,18 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | undefined>;
-  actor?: Actor;
   signal?: AbortSignal;
 }
 
 /**
  * Запрос к сервису. Ошибки бэкенда приходят как {"error": "КОД", "message": "..."},
  * их превращаем в ApiError. Сетевые сбои получают код NETWORK_ERROR.
+ *
+ * Токен auth уходит в каждый запрос, если пользователь вошёл: какие операции открыты, а какие требуют
+ * роли, решает сам сервис (см. security в contracts/*.yaml). Открытые операции токен не читают.
  */
 export async function request<T>(base: string, path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, query, actor, signal } = options;
+  const { method = 'GET', body, query, signal } = options;
 
   let url = `${base}${path}`;
   const params = new URLSearchParams();
@@ -37,9 +38,7 @@ export async function request<T>(base: string, path: string, options: RequestOpt
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const session = readSession();
-  if (session && ((base === '/sales-api' && actor?.id === session.user.id) || (base === '/catalog-api' && method !== 'GET'))) {
-    headers.Authorization = `Bearer ${session.token}`;
-  }
+  if (session) headers.Authorization = `Bearer ${session.token}`;
 
   let response: Response;
   try {
@@ -68,11 +67,14 @@ export async function request<T>(base: string, path: string, options: RequestOpt
 
   if (!response.ok) {
     const payload = data as { error?: string; message?: string } | undefined;
-    throw new ApiError(
+    const error = new ApiError(
       response.status,
       payload?.error ?? `HTTP_${response.status}`,
       payload?.message ?? response.statusText,
     );
+    // Токен был, но сервис его не принял: вход больше недействителен. Неверный пароль (INVALID_CREDENTIALS) сюда не относится.
+    if (session && error.code === 'UNAUTHORIZED') dropSession();
+    throw error;
   }
   return data as T;
 }

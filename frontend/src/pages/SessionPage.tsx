@@ -52,8 +52,8 @@ export function SessionPage() {
     setProblem(undefined);
     try {
       const booking = isCashier
-        ? await salesApi.sellSeats(actor, sessionId, selected)
-        : await salesApi.createBooking(actor, sessionId, selected);
+        ? await salesApi.sellSeats(sessionId, selected)
+        : await salesApi.createBooking(sessionId, selected);
       rememberBooking(actor.id, booking.id);
       navigate(`/bookings/${booking.id}`);
     } catch (error) {

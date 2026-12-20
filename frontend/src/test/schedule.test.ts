@@ -55,7 +55,9 @@ describe('parseRows', () => {
     expect(() => parseRows('')).toThrow();
     expect(() => parseRows('8, x')).toThrow(/x/);
     expect(() => parseRows('0')).toThrow();
-    expect(() => parseRows('61')).toThrow();
+    expect(() => parseRows('51')).toThrow(/50/);
+    expect(() => parseRows(Array(31).fill('8').join(','))).toThrow(/30/);
+    expect(parseRows(Array(30).fill('50').join(','))).toHaveLength(30);
   });
 
   it('считает вместимость', () => {

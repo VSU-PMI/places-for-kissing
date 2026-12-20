@@ -31,18 +31,18 @@ export function findOverlap(
   });
 }
 
-/** «8, 10, 12» → [8, 10, 12]. Бросает ошибку с понятным текстом. */
+/** «8, 10, 12» → [8, 10, 12]. Пределы — из HallInput в contracts/scheduling.yaml. Бросает ошибку с понятным текстом. */
 export function parseRows(text: string): number[] {
   const parts = text
     .split(/[,\s;]+/)
     .map((p) => p.trim())
     .filter(Boolean);
   if (parts.length === 0) throw new Error('Укажите число мест хотя бы в одном ряду.');
-  if (parts.length > 40) throw new Error('В зале не больше 40 рядов.');
+  if (parts.length > 30) throw new Error('В зале не больше 30 рядов.');
   return parts.map((part) => {
     const n = Number(part);
-    if (!Number.isInteger(n) || n < 1 || n > 60) {
-      throw new Error(`«${part}» не подходит: в ряду от 1 до 60 мест.`);
+    if (!Number.isInteger(n) || n < 1 || n > 50) {
+      throw new Error(`«${part}» не подходит: в ряду от 1 до 50 мест.`);
     }
     return n;
   });

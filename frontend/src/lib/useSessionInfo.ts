@@ -15,8 +15,8 @@ export function useSessionInfo(sessionId: string) {
     if (!sessionId) return {};
     try {
       const session = await schedulingApi.getSession(sessionId);
-      const [film, halls] = await Promise.all([catalogApi.getFilm(session.filmId), schedulingApi.listHalls()]);
-      return { film, hall: halls.find((h) => h.id === session.hallId), startsAt: session.startsAt };
+      const [film, hall] = await Promise.all([catalogApi.getFilm(session.filmId), schedulingApi.getHall(session.hallId)]);
+      return { film, hall, startsAt: session.startsAt };
     } catch {
       return {};
     }

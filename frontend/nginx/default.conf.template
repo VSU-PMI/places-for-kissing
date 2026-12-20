@@ -4,18 +4,11 @@ server {
     root /usr/share/nginx/html;
 
     # Адреса сервисов задаются переменными, поэтому nginx разрешает имена при запросе, а не при старте.
-    # Благодаря этому контейнер запускается, даже если сервиса scheduling ещё нет.
+    # Благодаря этому контейнер запускается, даже если какой-то из сервисов ещё не поднялся.
     resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
 
     location ~ ^/(?:auth|catalog|sales|scheduling)-api/metrics/?$ {
         return 404;
-    }
-
-    # Настройки клиента на время выполнения: режим расписания переключается без пересборки.
-    location = /config.js {
-        default_type application/javascript;
-        add_header Cache-Control "no-store";
-        return 200 'window.__APP_CONFIG__ = {"schedulingMode":"${SCHEDULING_MODE}"};';
     }
 
     location /auth-api/ {
