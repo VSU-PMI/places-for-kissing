@@ -1,0 +1,13 @@
+imageRepository: ghcr.io/vsu-pmi/places-for-kissing/scheduling
+imageTag: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+existingSecret: scheduling-env
+catalogBaseUrl: http://catalog:8080
+cleaningMinutes: 15
+export:
+  enabled: false
+  schedule: "0 3 * * 0"
+  timeZone: Europe/Moscow
+  storage: 1Gi
+  retentionCount: 4

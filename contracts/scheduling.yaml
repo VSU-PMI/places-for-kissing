@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: scheduling
+  version: 1.0.0
+  description: |
+    Сервис залов и расписания кинотеатра. Сервис владеет залами и сеансами,
+    а сведения о фильмах получает через HTTP API catalog. Сеансы в одном зале
+    не могут пересекаться; между окончанием фильма и следующим сеансом
+    резервируется время уборки (по умолчанию 15 минут).
+servers:
+  - url: http://localhost:8002
+tags:
+  - name: halls
+  - name: sessions
+paths:
+  /health:
+    get:
+      operationId: schedulingHealth
+      responses:
+        '200':
+          description: Сервис доступен
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+  /api/v1/halls:
+    get:
+      tags: [halls]
+      operationId: listHalls
+      responses:
+        '200':
+          description: Список залов
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Hall' }
+    post:
+      tags: [halls]
+      operationId: createHall
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HallInput' }
+      responses:
+        '201':
+          description: Зал создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hall' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /api/v1/halls/{hallId}:
+    parameters:
+      - $ref: '#/components/parameters/HallId'
+    get:
+      tags: [halls]
+      operationId: getHall
+      responses:
+        '200':
+          description: Зал
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hall' }
+        '404': { $ref: '#/components/responses/HallNotFound' }
+  /api/v1/halls/{hallId}/status:
+    parameters:
+      - $ref: '#/components/parameters/HallId'
+    put:
+      tags: [halls]
+      operationId: retireHall
+      description: Зал не удаляется, а переводится в статус retired.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [retired] }
+      responses:
+        '200':
+          description: Зал выведен из эксплуатации
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hall' }
+        '404': { $ref: '#/components/responses/HallNotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /api/v1/sessions:
+    get:
+      tags: [sessions]
+      operationId: listSessions
+      responses:
+        '200':
+          description: Список сеансов по времени начала
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/CinemaSession' }
+    post:
+      tags: [sessions]
+      operationId: createSession
+      description: |
+        Фильм проверяется в catalog и должен иметь статус in_rotation.
+        Конец сеанса рассчитывается как начало + длительность фильма + время уборки.
+        Если интервал пересекается с другим сеансом этого зала, возвращается 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionInput' }
+      responses:
+        '201':
+          description: Сеанс создан
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CinemaSession' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '404':
+          description: Зал или фильм не найдены
+        '409':
+          description: Сеанс пересекается с существующим
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503':
+          description: Сервис catalog недоступен
+  /api/v1/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      operationId: getSession
+      responses:
+        '200':
+          description: Сеанс
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CinemaSession' }
+        '404': { $ref: '#/components/responses/SessionNotFound' }
+components:
+  parameters:
+    HallId:
+      name: hallId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Hall:
+      type: object
+      required: [id, name, status, rows]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [active, retired] }
+        rows:
+          type: array
+          minItems: 1
+          items: { type: integer, minimum: 1, maximum: 50 }
+    HallInput:
+      type: object
+      additionalProperties: false
+      required: [name, rows]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items: { type: integer, minimum: 1, maximum: 50 }
+    CinemaSession:
+      type: object
+      required: [id, filmId, hallId, startsAt, price]
+      properties:
+        id: { type: string, format: uuid }
+        filmId: { type: string, format: uuid }
+        hallId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        price: { type: integer, minimum: 1, description: Цена в копейках }
+    SessionInput:
+      type: object
+      additionalProperties: false
+      required: [filmId, hallId, startsAt, price]
+      properties:
+        filmId: { type: string, format: uuid }
+        hallId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        price: { type: integer, minimum: 1, description: Цена в копейках }
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string }
+        message: { type: string }
+  responses:
+    MalformedRequest:
+      description: Некорректный JSON
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationFailed:
+      description: Ошибка проверки полей
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    HallNotFound:
+      description: Зал не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SessionNotFound:
+      description: Сеанс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
