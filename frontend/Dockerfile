@@ -15,5 +15,6 @@ ENV NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local \
     SCHEDULING_UPSTREAM=http://scheduling:8080 \
     SCHEDULING_MODE=mock
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY nginx/observability.conf /etc/nginx/conf.d/00-observability.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

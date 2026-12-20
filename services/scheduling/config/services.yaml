@@ -1,4 +1,5 @@
 parameters:
+    app.observability.service: scheduling
     env(EXPORT_DIR): '%kernel.project_dir%/var/export'
     env(CATALOG_BASE_URL): 'http://catalog-php:8080'
     env(CLEANING_MINUTES): '15'

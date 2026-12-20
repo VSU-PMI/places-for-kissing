@@ -10,6 +10,9 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            app: sales
         spec:
           restartPolicy: Never
           {{- with .Values.imagePullSecrets }}

@@ -118,7 +118,11 @@ services:
       - "127.0.0.1:8005:8005"
       - "127.0.0.1:8002:8002"
     volumes:
-      - ./nginx:/etc/nginx/conf.d:ro
+      - ./nginx/auth.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/catalog.conf:/etc/nginx/conf.d/catalog.conf:ro
+      - ./nginx/sales.conf:/etc/nginx/conf.d/sales.conf:ro
+      - ./nginx/scheduling.conf:/etc/nginx/conf.d/scheduling.conf:ro
+      - ../../frontend/nginx/observability.conf:/etc/nginx/conf.d/00-observability.conf:ro
     depends_on:
       - catalog-php
       - sales-php

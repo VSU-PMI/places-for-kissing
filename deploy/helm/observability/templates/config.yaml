@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-observability
+  namespace: {{ .Release.Namespace }}
+data:
+  config.alloy: |-
+    {{- .Files.Get "config/kubernetes.alloy" | nindent 4 }}
+  loki.yaml: |-
+    {{- .Files.Get "config/loki.yaml" | nindent 4 }}
+  prometheus.yaml: |-
+    {{- tpl (.Files.Get "config/prometheus.tpl") . | nindent 4 }}
+  dashboards.yaml: |-
+    {{- .Files.Get "config/dashboards.yaml" | nindent 4 }}
+  pfk-overview.json: |-
+    {{- .Files.Get "config/pfk-overview.json" | nindent 4 }}
+  datasources.yaml: |-
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: pfk-prometheus
+        type: prometheus
+        access: proxy
+        url: http://{{ .Release.Name }}-prometheus:9090
+        isDefault: true
+        editable: false
+      - name: Loki
+        uid: pfk-loki
+        type: loki
+        access: proxy
+        url: http://{{ .Release.Name }}-loki:3100
+        editable: false

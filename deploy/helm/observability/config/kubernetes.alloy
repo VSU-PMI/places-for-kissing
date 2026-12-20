@@ -1,0 +1,39 @@
+discovery.kubernetes "pfk" {
+  role = "pod"
+  namespaces {
+    names = [sys.env("POD_NAMESPACE")]
+  }
+  selectors {
+    role  = "pod"
+    label = "app in (auth,catalog,sales,scheduling,frontend,nginx)"
+  }
+}
+
+discovery.relabel "pfk" {
+  targets = discovery.kubernetes.pfk.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "service"
+  }
+}
+
+loki.source.kubernetes "pfk" {
+  targets    = discovery.relabel.pfk.output
+  forward_to = [loki.process.pfk.receiver]
+}
+
+loki.process "pfk" {
+  stage.static_labels {
+    values = { environment = sys.env("PFK_ENVIRONMENT") }
+  }
+  stage.label_keep {
+    values = ["service", "environment"]
+  }
+  forward_to = [loki.write.pfk.receiver]
+}
+
+loki.write "pfk" {
+  endpoint {
+    url = sys.env("PFK_LOKI_PUSH_URL")
+  }
+}

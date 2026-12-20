@@ -1,0 +1,18 @@
+environment: kubernetes
+clusterDomain: cluster.local
+grafana:
+  # Существующий Secret в namespace релиза, ключ admin-password.
+  adminSecret: ""
+# Пустое значение использует emptyDir; размер создаёт PVC с StorageClass по умолчанию.
+storage:
+  grafana: ""
+  loki: ""
+  prometheus: ""
+# Доступ nodes/proxy даёт привилегированный доступ к API kubelet. Только по явному выбору.
+kubeletResourceMetrics: false
+images:
+  alloy: grafana/alloy:v1.14.2
+  loki: grafana/loki:3.6.11
+  grafana: grafana/grafana:12.4.3
+  prometheus: prom/prometheus:v3.11.3
+  kube-state-metrics: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.18.0

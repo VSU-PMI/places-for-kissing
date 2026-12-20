@@ -1,0 +1,72 @@
+services:
+  observability-alloy:
+    image: grafana/alloy:v1.14.2
+    profiles: [observability]
+    command: [run, --storage.path=/var/lib/alloy, --disable-reporting, /etc/alloy/config.alloy]
+    environment:
+      PFK_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-places-for-kissing}
+    volumes:
+      # Доступ к Docker API привилегированный даже при монтировании :ro.
+      - ${PFK_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - ../observability/config.alloy:/etc/alloy/config.alloy:ro
+      - observability-alloy-data:/var/lib/alloy
+  observability-loki:
+    image: grafana/loki:3.6.11
+    profiles: [observability]
+    command: [-config.file=/etc/loki/pfk.yaml]
+    volumes:
+      - ../helm/observability/config/loki.yaml:/etc/loki/pfk.yaml:ro
+      - observability-loki-data:/loki
+  observability-prometheus:
+    image: prom/prometheus:v3.11.3
+    profiles: [observability]
+    command: [--config.file=/etc/prometheus/pfk.yaml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=7d]
+    configs:
+      - source: observability-docker-scrape
+        target: /etc/prometheus/docker-scrape.yaml
+    volumes:
+      - ../observability/prometheus.yaml:/etc/prometheus/pfk.yaml:ro
+      - observability-prometheus-data:/prometheus
+  observability-docker-exporter:
+    image: ghcr.io/davidborzek/docker-exporter:0.7.0
+    profiles: [observability]
+    group_add: ["${PFK_DOCKER_SOCKET_GID:-0}"]
+    volumes:
+      - ${PFK_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+  observability-grafana:
+    image: grafana/grafana:12.4.3
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${PFK_GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${PFK_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ../observability/datasources.yaml:/etc/grafana/provisioning/datasources/pfk.yaml:ro
+      - ../helm/observability/config/dashboards.yaml:/etc/grafana/provisioning/dashboards/pfk.yaml:ro
+      - ../helm/observability/config/pfk-overview.json:/etc/grafana/pfk-dashboards/pfk-overview.json:ro
+      - observability-grafana-data:/var/lib/grafana
+configs:
+  observability-docker-scrape:
+    content: |
+      scrape_configs:
+        - job_name: docker-containers
+          static_configs:
+            - targets: [observability-docker-exporter:8080]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: docker_container_(cpu_usage_seconds_total|memory_usage_bytes|restarts_total)
+              action: keep
+            - source_labels: [name]
+              regex: '/?${COMPOSE_PROJECT_NAME:-places-for-kissing}-(auth-php|catalog-php|sales-php|scheduling-php|frontend|nginx)-[0-9]+'
+              action: keep
+            - source_labels: [name]
+              regex: '/?${COMPOSE_PROJECT_NAME:-places-for-kissing}-(auth|catalog|sales|scheduling|frontend|nginx)(-php)?-[0-9]+'
+              target_label: container
+              replacement: '$$1'
+volumes:
+  observability-alloy-data:
+  observability-loki-data:
+  observability-prometheus-data:
+  observability-grafana-data:

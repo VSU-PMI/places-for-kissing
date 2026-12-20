@@ -1,0 +1,136 @@
+{{- range $component, $port := dict "alloy" 0 "grafana" 3000 "loki" 3100 "prometheus" 9090 "kube-state-metrics" 8080 }}
+{{- $name := printf "%s-%s" $.Release.Name $component }}
+{{- $path := get (dict "loki" "/loki" "prometheus" "/prometheus" "grafana" "/var/lib/grafana" "alloy" "/var/lib/alloy") $component }}
+{{- $size := get $.Values.storage $component }}
+{{- $config := get (dict "loki" (list "/etc/loki/pfk.yaml:loki.yaml") "prometheus" (list "/etc/prometheus/pfk.yaml:prometheus.yaml") "alloy" (list "/etc/alloy/config.alloy:config.alloy") "grafana" (list "/etc/grafana/provisioning/datasources/pfk.yaml:datasources.yaml" "/etc/grafana/provisioning/dashboards/pfk.yaml:dashboards.yaml" "/etc/grafana/pfk-dashboards/pfk-overview.json:pfk-overview.json")) $component }}
+{{- $api := or (eq $component "alloy") (eq $component "kube-state-metrics") (and (eq $component "prometheus") $.Values.kubeletResourceMetrics) }}
+{{- $args := dict "alloy" (list "run" "--storage.path=/var/lib/alloy" "--disable-reporting" "/etc/alloy/config.alloy") "loki" (list "-config.file=/etc/loki/pfk.yaml") "prometheus" (list "--config.file=/etc/prometheus/pfk.yaml" "--storage.tsdb.path=/prometheus" "--storage.tsdb.retention.time=7d") "kube-state-metrics" (list (printf "--namespaces=%s" $.Release.Namespace) "--resources=pods" "--metric-allowlist=kube_pod_container_status_restarts_total") }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/name: {{ $component }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        app.kubernetes.io/name: {{ $component }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") $ | sha256sum }}
+    spec:
+      automountServiceAccountToken: {{ $api }}
+      {{- if $api }}
+      serviceAccountName: {{ $name }}
+      {{- end }}
+      {{- if has $component (list "grafana" "prometheus" "loki") }}
+      securityContext:
+        fsGroup: {{ get (dict "grafana" 472 "prometheus" 65534 "loki" 10001) $component }}
+      {{- end }}
+      containers:
+        - name: {{ $component }}
+          image: {{ index $.Values.images $component | quote }}
+          {{- with get $args $component }}
+          args: {{ toJson . }}
+          {{- end }}
+          {{- if $port }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+          readinessProbe:
+            httpGet:
+              path: {{ get (dict "grafana" "/api/health" "loki" "/ready" "prometheus" "/-/ready" "kube-state-metrics" "/healthz") $component }}
+              port: http
+          {{- end }}
+          {{- if eq $component "alloy" }}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PFK_ENVIRONMENT
+              value: {{ $.Values.environment | quote }}
+            - name: PFK_LOKI_PUSH_URL
+              value: http://{{ $.Release.Name }}-loki:3100/loki/api/v1/push
+          {{- else if eq $component "grafana" }}
+          env:
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-grafana-admin" $.Release.Name) $.Values.grafana.adminSecret | quote }}
+                  key: admin-password
+            - name: GF_USERS_ALLOW_SIGN_UP
+              value: "false"
+            - name: GF_ANALYTICS_REPORTING_ENABLED
+              value: "false"
+          {{- end }}
+          {{- if or $path $config }}
+          volumeMounts:
+            {{- if $path }}
+            - name: data
+              mountPath: {{ $path }}
+            {{- end }}
+            {{- range $mount := (default (list) $config) }}
+            {{- $parts := splitList ":" $mount }}
+            - name: config
+              mountPath: {{ first $parts }}
+              subPath: {{ last $parts }}
+              readOnly: true
+            {{- end }}
+          {{- end }}
+      {{- if or $path $config }}
+      volumes:
+        {{- if $path }}
+        - name: data
+          {{- if $size }}
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+        {{- if $config }}
+        - name: config
+          configMap:
+            name: {{ $.Release.Name }}-observability
+        {{- end }}
+      {{- end }}
+{{- if $port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+    app.kubernetes.io/name: {{ $component }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: http
+{{- end }}
+{{- if $size }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ $size | quote }}
+{{- end }}
+{{- end }}
