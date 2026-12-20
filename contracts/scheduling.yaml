@@ -45,6 +45,8 @@ paths:
     post:
       tags: [halls]
       operationId: createHall
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -57,6 +59,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Hall' }
         '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
   /api/v1/halls/{hallId}:
     parameters:
@@ -78,6 +82,8 @@ paths:
       tags: [halls]
       operationId: retireHall
       description: Зал не удаляется, а переводится в статус retired.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -94,6 +100,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Hall' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/HallNotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
   /api/v1/sessions:
@@ -119,6 +127,8 @@ paths:
         Фильм проверяется в catalog и должен иметь статус in_rotation.
         Конец сеанса рассчитывается как начало + длительность фильма + время уборки.
         Если интервал пересекается с другим сеансом этого зала, возвращается 409.
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -131,6 +141,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CinemaSession' }
         '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: Зал или фильм не найдены
         '409':
@@ -155,6 +167,12 @@ paths:
               schema: { $ref: '#/components/schemas/CinemaSession' }
         '404': { $ref: '#/components/responses/SessionNotFound' }
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access-токен из сервиса auth. Нужен для изменений; чтение открыто.
   parameters:
     HallId:
       name: hallId
@@ -214,6 +232,16 @@ components:
         error: { type: string }
         message: { type: string }
   responses:
+    Unauthorized:
+      description: Токен отсутствует или недоверенный
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Роли это действие недоступно
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     MalformedRequest:
       description: Некорректный JSON
       content:
