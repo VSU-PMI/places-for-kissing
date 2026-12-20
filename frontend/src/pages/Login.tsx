@@ -29,8 +29,9 @@ export function Login() {
     <>
       <h1>{register ? 'Регистрация зрителя' : 'Вход'}</h1>
       <form onSubmit={submit}>
-        <p><label>Логин <input name="login" autoComplete="username" required /></label></p>
-        <p><label>Пароль <input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required /></label></p>
+        {/* Ограничения длины — из Credentials в contracts/auth.yaml. */}
+        <p><label>Логин <input name="login" autoComplete="username" maxLength={100} required /></label></p>
+        <p><label>Пароль <input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={8} maxLength={255} required /></label></p>
         {problem && <p className="notice notice-error" role="alert">{problem}</p>}
         <button className="btn btn-primary" disabled={busy}>{register ? 'Зарегистрироваться' : 'Войти'}</button>{' '}
         <button className="btn" type="button" disabled={busy} onClick={() => { setProblem(undefined); setRegister(!register); }}>

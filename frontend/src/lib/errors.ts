@@ -1,9 +1,12 @@
 import { ApiError } from './http';
 
+/** Коды из ApiExceptionListener сервисов auth, catalog, scheduling и sales. */
 const MESSAGES: Record<string, string> = {
   NETWORK_ERROR: 'Нет связи с сервером. Проверьте подключение и попробуйте ещё раз.',
-  UNAUTHORIZED: 'Нужно войти. Выберите роль в шапке сайта.',
+  UNAUTHORIZED: 'Нужно войти. Если вы уже входили, срок входа истёк: войдите снова.',
   FORBIDDEN: 'Это действие недоступно для вашей роли.',
+  INVALID_CREDENTIALS: 'Неверный логин или пароль.',
+  LOGIN_ALREADY_TAKEN: 'Такой логин уже занят. Выберите другой.',
   SEAT_ALREADY_TAKEN: 'Одно из выбранных мест уже занято. Выберите другие места.',
   SEAT_NOT_FOUND: 'Такого места нет в этом зале.',
   SESSION_NOT_FOUND: 'Сеанс не найден.',
@@ -20,7 +23,9 @@ const MESSAGES: Record<string, string> = {
   GENRE_IN_USE: 'Жанр указан в фильмах, удалить его нельзя.',
   PERSON_IN_USE: 'Человек указан в фильмах, удалить его нельзя.',
   MALFORMED_REQUEST: 'Сервер не смог прочитать запрос.',
-  SESSION_OVERLAP: 'В этом зале в это время уже идёт другой сеанс.',
+  SESSION_ALREADY_OVERLAPS: 'В этом зале в это время уже идёт другой сеанс.',
+  INVALID_SESSION: 'Сеанс нельзя назначить: начало в прошлом, цена не больше нуля или фильм снят с проката.',
+  CATALOG_UNAVAILABLE: 'Каталог фильмов сейчас недоступен. Попробуйте позже.',
   HALL_NOT_FOUND: 'Зал не найден.',
 };
 
