@@ -12,6 +12,7 @@ use App\Domain\Booking\SeatAlreadyTaken;
 use App\Domain\Session\SeatNotFound;
 use App\Domain\Session\SessionAlreadyStarted;
 use App\Domain\Session\SessionNotFound;
+use App\Infrastructure\Observability\HttpObserver;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
@@ -51,6 +52,7 @@ final class ApiExceptionListener
         }
 
         [$status, $code] = $error;
+        $event->getRequest()->attributes->set(HttpObserver::ERROR_CODE, $code);
         $event->setResponse(new ApiJsonResponse(['error' => $code, 'message' => $exception->getMessage()], $status));
     }
 }
