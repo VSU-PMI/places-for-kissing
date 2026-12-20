@@ -174,13 +174,15 @@ docker compose -f deploy/local/docker-compose.yml up -d --build
 docker compose -f deploy/local/docker-compose.yml exec catalog-php php bin/console doctrine:migrations:migrate -n
 docker compose -f deploy/local/docker-compose.yml exec sales-php php bin/console doctrine:migrations:migrate -n
 docker compose -f deploy/local/docker-compose.yml exec auth-php php bin/console doctrine:migrations:migrate -n
+docker compose -f deploy/local/docker-compose.yml exec scheduling-php php bin/console doctrine:migrations:migrate -n
 docker compose -f deploy/local/docker-compose.yml exec auth-php php bin/console app:create-admin admin
 curl http://localhost:8001/health
+curl http://localhost:8002/health
 curl http://localhost:8003/health
 curl http://localhost:8005/health
 ```
 
-Команда `app:create-admin` заводит первого администратора: публичной регистрации для роли `admin` нет. Один nginx проксирует `8001` в `catalog`, `8003` в `sales` и `8005` в `auth`. У каждого сервиса свой PostgreSQL. Код и зависимости входят в образы; после правки кода нужна пересборка. Тестовые зависимости в эти образы не входят.
+Команда `app:create-admin` заводит первого администратора: публичной регистрации для роли `admin` нет. Один nginx проксирует `8001` в `catalog`, `8002` в `scheduling`, `8003` в `sales` и `8005` в `auth`. Веб-клиент открывается на `http://localhost:8000`, его контейнер сам проксирует запросы к сервисам. У каждого сервиса свой PostgreSQL. Код и зависимости входят в образы; после правки кода нужна пересборка. Тестовые зависимости в эти образы не входят.
 
 Остановить: `docker compose -f deploy/local/docker-compose.yml down`.
 
