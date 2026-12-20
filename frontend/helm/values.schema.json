@@ -3,7 +3,6 @@
   "type": "object",
   "required": ["imageTag"],
   "properties": {
-    "imageTag": { "type": "string", "minLength": 1 },
-    "schedulingMode": { "type": "string", "enum": ["mock", "api"] }
+    "imageTag": { "type": "string", "minLength": 1 }
   }
 }

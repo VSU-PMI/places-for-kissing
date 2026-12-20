@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { catalogApi } from '../../api/catalog';
-import { schedulingApi, STUB_UPCOMING_SESSION_ID } from '../../api/scheduling';
+import { schedulingApi } from '../../api/scheduling';
 import { config } from '../../config';
 import { Empty, ErrorBox, Loading } from '../../components/ui';
 import { errorText } from '../../lib/errors';
@@ -65,13 +65,6 @@ export function Sessions() {
 
   return (
     <section>
-      {config.schedulingMode === 'mock' && (
-        <p className="notice">
-          Сервис расписания ещё не готов, поэтому залы и сеансы хранятся только в этом браузере. Схема мест (и покупка) работает только для демо-сеанса:
-          её отдаёт заглушка в sales.
-        </p>
-      )}
-
       <form className="panel form" onSubmit={submit}>
         <h2>Новый сеанс</h2>
         <div className="field-row">
@@ -105,7 +98,7 @@ export function Sessions() {
           </label>
           <label className="field">
             <span>Цена билета, ₽</span>
-            <input type="number" min={0} step={10} value={priceRub} onChange={(e) => setPriceRub(Number(e.target.value))} required />
+            <input type="number" min={1} value={priceRub} onChange={(e) => setPriceRub(Number(e.target.value))} required />
           </label>
         </div>
         <p className="muted">
@@ -134,7 +127,6 @@ export function Sessions() {
                 {formatDateTime(s.startsAt)} · {hallsById.get(s.hallId)?.name ?? 'Зал'}
               </div>
             </div>
-            {s.id === STUB_UPCOMING_SESSION_ID && <span className="badge badge-held">демо</span>}
             <span>{formatMoney(s.price)}</span>
           </li>
         ))}
