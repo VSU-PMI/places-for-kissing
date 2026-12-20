@@ -37,17 +37,43 @@ services:
     depends_on:
       - sales-postgres
 
+  auth-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: auth
+      POSTGRES_DB: auth
+    volumes:
+      - auth-postgres-data:/var/lib/postgresql/data
+
+  auth-php:
+    build: ../../services/auth
+    env_file: ../../services/auth/.env
+    environment:
+      DATABASE_URL: "postgresql://auth:auth@auth-postgres:5432/auth?serverVersion=16&charset=utf8"
+      # Ключи RS256 монтируются из ./jwt (не коммитится): приватный ключ держит только auth.
+      JWT_PRIVATE_KEY_FILE: /keys/private.pem
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+    volumes:
+      - ./jwt:/keys:ro
+
+    depends_on:
+      - auth-postgres
+
   nginx:
     image: nginx:1.27-alpine
     ports:
       - "127.0.0.1:8001:8001"
       - "127.0.0.1:8003:8003"
+      - "127.0.0.1:8005:8005"
     volumes:
       - ./nginx:/etc/nginx/conf.d:ro
     depends_on:
       - catalog-php
       - sales-php
+      - auth-php
 
 volumes:
   catalog-postgres-data:
   sales-postgres-data:
+  auth-postgres-data:
