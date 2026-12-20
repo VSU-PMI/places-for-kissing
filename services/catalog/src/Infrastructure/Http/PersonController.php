@@ -27,6 +27,7 @@ final readonly class PersonController
 {
     public function __construct(
         private JsonRequest $jsonRequest,
+        private CurrentUser $currentUser,
     ) {
     }
 
@@ -39,6 +40,7 @@ final readonly class PersonController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request, CreatePersonHandler $createPerson): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $name = $this->readName($request);
 
         return new ApiJsonResponse(self::toArray($createPerson(new CreatePerson($name))), Response::HTTP_CREATED);
@@ -53,14 +55,16 @@ final readonly class PersonController
     #[Route('/{personId}', name: 'update', methods: ['PUT'])]
     public function update(string $personId, Request $request, UpdatePersonHandler $updatePerson): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $name = $this->readName($request);
 
         return new ApiJsonResponse(self::toArray($updatePerson(new UpdatePerson($personId, $name))));
     }
 
     #[Route('/{personId}', name: 'delete', methods: ['DELETE'])]
-    public function delete(string $personId, DeletePersonHandler $deletePerson): Response
+    public function delete(string $personId, Request $request, DeletePersonHandler $deletePerson): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $deletePerson(new DeletePerson($personId));
 
         return new Response(status: Response::HTTP_NO_CONTENT);

@@ -17,7 +17,7 @@ jobs:
       services: ${{ steps.services.outputs.list }}
     steps:
       - id: services
-        run: echo 'list=["catalog","sales"]' >> "$GITHUB_OUTPUT"
+        run: echo 'list=["catalog","sales","auth","scheduling"]' >> "$GITHUB_OUTPUT"
 
   tests:
     name: Tests (${{ matrix.service }})
@@ -55,7 +55,11 @@ jobs:
           extensions: pdo_pgsql
           coverage: none
       - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
+        run: |
+          if [[ ! -f .env && -f .env.example ]]; then
+            cp .env.example .env
+          fi
+          composer install --no-interaction --prefer-dist --no-progress
       - name: Run unit tests
         run: composer test:unit
       - name: Apply test migrations
@@ -94,7 +98,7 @@ jobs:
   verify-deploy:
     name: Verify Helm deployment in kind
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
-    needs: publish
+    needs: [prepare, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -103,6 +107,7 @@ jobs:
     env:
       NAMESPACE: places-for-kissing
       KIND_CLUSTER: ci
+      SERVICES: ${{ join(fromJSON(needs.prepare.outputs.services), ' ') }}
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v5.1.0
@@ -125,29 +130,53 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           auth_dir=$(mktemp -d)
-          trap 'rm -rf "$auth_dir"' EXIT
+          jwt_dir=$(mktemp -d)
+          trap 'rm -rf "$auth_dir" "$jwt_dir"' EXIT
+          # Пара ключей RS256 на весь прогон: auth подписывает приватным, catalog проверяет публичным.
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$jwt_dir/private.pem" 2>/dev/null
+          openssl rsa -in "$jwt_dir/private.pem" -pubout -out "$jwt_dir/public.pem" 2>/dev/null
           printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$auth_dir/config.json"
           printf '%s' "$GHCR_TOKEN" | docker --config "$auth_dir" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           kubectl -n "$NAMESPACE" create secret generic ghcr \
             --type=kubernetes.io/dockerconfigjson \
             --from-file=".dockerconfigjson=$auth_dir/config.json"
-          for service in catalog sales; do
+          for service in $SERVICES; do
             password=$(openssl rand -hex 24)
             app_secret=$(openssl rand -hex 32)
-            printf 'POSTGRES_PASSWORD=%s\nAPP_SECRET=%s\nDATABASE_URL=postgresql://%s:%s@%s-postgres:5432/%s?serverVersion=16&charset=utf8\n' \
-              "$password" "$app_secret" "$service" "$password" "$service" "$service" |
-              kubectl -n "$NAMESPACE" create secret generic "$service-env" --from-env-file=/dev/stdin
+            secret_args=(
+              --from-literal="POSTGRES_PASSWORD=$password"
+              --from-literal="APP_SECRET=$app_secret"
+              --from-literal="DATABASE_URL=postgresql://$service:$password@$service-postgres:5432/$service?serverVersion=16&charset=utf8"
+            )
+            case "$service" in
+              auth)
+                # auth подписывает токены приватным ключом RS256.
+                kubectl -n "$NAMESPACE" create secret generic auth-env \
+                  "${secret_args[@]}" \
+                  --from-file=JWT_PRIVATE_KEY="$jwt_dir/private.pem" \
+                  --from-file=JWT_PUBLIC_KEY="$jwt_dir/public.pem"
+                ;;
+              catalog|sales)
+                # catalog и sales проверяют токены auth публичным ключом.
+                kubectl -n "$NAMESPACE" create secret generic "$service-env" \
+                  "${secret_args[@]}" \
+                  --from-file=JWT_PUBLIC_KEY="$jwt_dir/public.pem"
+                ;;
+              *)
+                kubectl -n "$NAMESPACE" create secret generic "$service-env" "${secret_args[@]}"
+                ;;
+            esac
           done
       - name: Install PostgreSQL releases
         run: |
-          for service in catalog sales; do
+          for service in $SERVICES; do
             helm upgrade --install "$service-postgres" deploy/helm/postgresql --namespace "$NAMESPACE" \
               --set-string "database=$service" --set-string "existingSecret=$service-env" \
               --wait --timeout 2m
           done
       - name: Install application releases
         run: |
-          for service in catalog sales; do
+          for service in $SERVICES; do
             helm upgrade --install "$service" "services/$service/helm" --namespace "$NAMESPACE" \
               --set-string "imageRepository=ghcr.io/${GITHUB_REPOSITORY,,}/$service" \
               --set-string "imageTag=$GITHUB_SHA" \
@@ -157,7 +186,8 @@ jobs:
       - name: Check application health through Kubernetes Services
         run: |
           kubectl -n "$NAMESPACE" exec deployment/catalog -- php -r '
-          foreach (["http://catalog:8080/health", "http://sales:8080/health"] as $url) {
+          foreach (array_slice($argv, 1) as $service) {
+              $url = "http://{$service}:8080/health";
               $body = file_get_contents($url, false, stream_context_create([
                   "http" => ["timeout" => 10, "ignore_errors" => true],
               ]));
@@ -167,7 +197,7 @@ jobs:
                   exit(1);
               }
           }
-          '
+          ' $SERVICES
       - name: Show Kubernetes diagnostics on failure
         if: failure()
         run: |

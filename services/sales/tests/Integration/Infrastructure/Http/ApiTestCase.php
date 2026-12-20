@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Infrastructure\Http;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Firebase\JWT\JWT;
 use League\OpenAPIValidation\PSR7\Exception\ValidationFailed as ContractViolation;
 use League\OpenAPIValidation\PSR7\PathFinder;
 use League\OpenAPIValidation\PSR7\ResponseValidator;
@@ -51,6 +52,28 @@ abstract class ApiTestCase extends WebTestCase
         $this->assertResponseMatchesContract($method, $uri, $response);
 
         return $response;
+    }
+
+    /**
+     * Подписывает тестовый access-токен приватным ключом из пары, созданной в tests/bootstrap.php.
+     * Приложение проверит его публичным ключом той же пары (JWT_PUBLIC_KEY_FILE в .env.test).
+     * sub = идентификатор пользователя, по нему sales отбирает чужие и свои брони.
+     */
+    protected function bearer(string $userId, string $role): string
+    {
+        $now = time();
+
+        return JWT::encode(
+            [
+                'iss' => 'auth',
+                'sub' => $userId,
+                'role' => $role,
+                'iat' => $now,
+                'exp' => $now + 3600,
+            ],
+            (string) file_get_contents(self::$kernel->getProjectDir() . '/var/jwt/private.pem'),
+            'RS256',
+        );
     }
 
     /**

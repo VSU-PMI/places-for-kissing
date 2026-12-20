@@ -189,7 +189,7 @@ final class BookingFlowTest extends ApiTestCase
 
     private function as(string $userId, string $role = 'viewer'): self
     {
-        $this->client->setServerParameters(['HTTP_X_USER_ID' => $userId, 'HTTP_X_USER_ROLE' => $role]);
+        $this->client->setServerParameters(['HTTP_AUTHORIZATION' => 'Bearer ' . $this->bearer($userId, $role)]);
 
         return $this;
     }

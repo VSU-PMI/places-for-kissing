@@ -6,7 +6,7 @@
 
 ## Текущее состояние
 
-Реализованы `catalog` (фильмы `/api/v1/films`, жанры `/api/v1/genres`, люди `/api/v1/people`) и `sales` (брони и продажи). `scheduling` и фронтенд пока без кода. Оба сервиса можно запустить через Compose или Helm. GitHub Actions запускает тесты, публикует образы и проверяет установку в одноразовом kind-кластере.
+Реализованы `catalog` (фильмы `/api/v1/films`, жанры `/api/v1/genres`, люди `/api/v1/people`), `sales` (брони и продажи) и `auth` (вход и роли `/api/v1/auth`, `/api/v1/users`). `scheduling` и фронтенд пока без кода. Оба сервиса можно запустить через Compose или Helm. GitHub Actions запускает тесты, публикует образы и проверяет установку в одноразовом kind-кластере.
 
 ## Команда
 
@@ -33,7 +33,7 @@
 | Запуск PHP в контейнере | FrankenPHP; nginx в Compose работает как общий HTTP-прокси | принято |
 | Стиль кода | PHP-CS-Fixer, набор правил `@Symfony` без Yoda-условий и с пробелами при склейке строк | принято |
 | Инструменты фронтенда | TypeScript, сборщик и UI-библиотека не выбраны | обсуждение |
-| Вход и роли | Не выбрано, Keycloak не используется | обсуждение |
+| Вход и роли | Сервис `auth`: JWT RS256 в заголовке `Authorization: Bearer`, роли `admin`, `cashier`, `viewer` | принято |
 | Хранение еженедельных выгрузок (п.7 ТЗ) | MinIO или том k8s | обсуждение |
 | Админка | EasyAdmin или экраны в React | обсуждение |
 | Статический анализ | PHPStan | обсуждение |
@@ -83,7 +83,7 @@ Git не хранит пустые каталоги. Держим в них `.gi
 | `catalog` | Фильмы: название, длительность, описание, возрастное ограничение, жанры, режиссёры и актёры, статус проката. Справочники жанров и людей | 2 | zaldaria |
 | `scheduling` | Залы со схемой мест (число мест в рядах различается) и сеансы: фильм, зал, время, цена. Запрет пересечения сеансов в одном зале | 1, 3 | не назначен |
 | `sales` | Брони и продажа билетов. Запрет повторной продажи места | 4, 5 | J0ug |
-| `auth` | Вход и роли. Создаётся, если вход реализуется собственным сервисом | нет | не назначен |
+| `auth` | Вход, саморегистрация зрителя и роли. Выдаёт и проверяет JWT | нет | не назначен |
 
 Задачи, общие для всех сервисов:
 
@@ -109,6 +109,7 @@ Git не хранит пустые каталоги. Держим в них `.gi
 | Формат | REST и JSON, адреса с префиксом `/api/v1/`, например `/api/v1/halls`, `/api/v1/sessions/{id}/seats` | принято |
 | Идентификаторы | UUID, чтобы идентификаторы не конфликтовали при выгрузке и восстановлении | принято |
 | Ошибки | Единый формат: `{"error": "SEAT_ALREADY_SOLD", "message": "Место уже продано"}` | принято |
+| Авторизация | Заголовок `Authorization: Bearer <JWT>`, токен выдаёт `auth`, роль в клейме `role` | принято |
 | Даты | ISO 8601 в UTC, например `2026-12-01T18:00:00Z` | обсуждение |
 | Деньги | Целое число в копейках: `45000` означает 450 ₽ | обсуждение |
 
@@ -144,7 +145,7 @@ Git не хранит пустые каталоги. Держим в них `.gi
 |---|---|
 | Прямой push в `main` и `develop` запрещён | принято |
 | Изменения вносятся через Pull Request с одобрением минимум одного участника | принято |
-| Для слияния в `develop` обязательны проверки `Tests (catalog)` и `Tests (sales)` | принято |
+| Для слияния в `develop` обязательны проверки `Tests (catalog)`, `Tests (sales)` и `Tests (auth)` | принято |
 | Порядок назначения ревьюеров | обсуждение |
 
 ### Критерии готовности задачи
@@ -160,15 +161,26 @@ Git не хранит пустые каталоги. Держим в них `.gi
 
 Нужен Docker с Compose. Из корня репозитория:
 
+Перед первым запуском создай пару ключей RS256 для `auth` в `deploy/local/jwt` (каталог не коммитится):
+
+```bash
+mkdir -p deploy/local/jwt
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out deploy/local/jwt/private.pem
+openssl rsa -in deploy/local/jwt/private.pem -pubout -out deploy/local/jwt/public.pem
+```
+
 ```bash
 docker compose -f deploy/local/docker-compose.yml up -d --build
 docker compose -f deploy/local/docker-compose.yml exec catalog-php php bin/console doctrine:migrations:migrate -n
 docker compose -f deploy/local/docker-compose.yml exec sales-php php bin/console doctrine:migrations:migrate -n
+docker compose -f deploy/local/docker-compose.yml exec auth-php php bin/console doctrine:migrations:migrate -n
+docker compose -f deploy/local/docker-compose.yml exec auth-php php bin/console app:create-admin admin
 curl http://localhost:8001/health
 curl http://localhost:8003/health
+curl http://localhost:8005/health
 ```
 
-Один nginx проксирует `8001` в `catalog` и `8003` в `sales`. У каждого сервиса свой PostgreSQL. Код и зависимости входят в образы; после правки кода нужна пересборка. Тестовые зависимости в эти образы не входят.
+Команда `app:create-admin` заводит первого администратора: публичной регистрации для роли `admin` нет. Один nginx проксирует `8001` в `catalog`, `8003` в `sales` и `8005` в `auth`. У каждого сервиса свой PostgreSQL. Код и зависимости входят в образы; после правки кода нужна пересборка. Тестовые зависимости в эти образы не входят.
 
 Остановить: `docker compose -f deploy/local/docker-compose.yml down`.
 
@@ -176,17 +188,17 @@ curl http://localhost:8003/health
 
 GitHub Actions проверяет развёртывание в одноразовом kind-кластере. Для CI не нужен локальный кластер. Ниже — ручная установка.
 
-Выбери локальный контекст Kubernetes и создай namespace `places-for-kissing`. Создай секреты `catalog-env` и `sales-env` с ключами `POSTGRES_PASSWORD`, `APP_SECRET` и `DATABASE_URL`. Адрес БД: `<сервис>-postgres:5432`. Имя базы и пользователя совпадают с именем сервиса. В `DATABASE_URL` укажи тот же пароль и `serverVersion=16`. Секреты не коммитим.
+Выбери локальный контекст Kubernetes и создай namespace `places-for-kissing`. Создай секреты `catalog-env`, `sales-env` и `auth-env` с ключами `POSTGRES_PASSWORD`, `APP_SECRET` и `DATABASE_URL`. В `auth-env` добавь ещё `JWT_PRIVATE_KEY` и `JWT_PUBLIC_KEY` — пару ключей RS256 в формате PEM (сгенерируй `openssl`, как для локального запуска), а в `catalog-env` и `sales-env` — тот же `JWT_PUBLIC_KEY`: ими они проверяют токены `auth`. Адрес БД: `<сервис>-postgres:5432`. Имя базы и пользователя совпадают с именем сервиса. В `DATABASE_URL` укажи тот же пароль и `serverVersion=16`. Секреты не коммитим.
 
 Для скачивания из GHCR создай в том же namespace `imagePullSecret` с доступом на чтение, например `ghcr`. Укажи в `IMAGE_TAG` полный SHA опубликованной сборки и из корня репозитория запусти:
 
 ```bash
-for service in catalog sales; do
+for service in catalog sales auth; do
   helm upgrade --install "$service-postgres" deploy/helm/postgresql -n places-for-kissing \
     --set-string "database=$service" --set-string "existingSecret=$service-env" --wait
 done
 
-for service in catalog sales; do
+for service in catalog sales auth; do
   helm upgrade --install "$service" "services/$service/helm" -n places-for-kissing \
     --set-string "imageTag=${IMAGE_TAG:?Укажи SHA опубликованной сборки}" \
     --set 'imagePullSecrets[0].name=ghcr' --wait --wait-for-jobs
@@ -198,14 +210,15 @@ done
 ```bash
 docker build -t pfk-local/catalog:local services/catalog
 docker build -t pfk-local/sales:local services/sales
-for service in catalog sales; do
+docker build -t pfk-local/auth:local services/auth
+for service in catalog sales auth; do
   helm upgrade --install "$service" "services/$service/helm" -n places-for-kissing \
     --set-string "imageRepository=pfk-local/$service" --set-string imageTag=local \
     --set imagePullPolicy=Never --wait --wait-for-jobs
 done
 ```
 
-Домен и Ingress не нужны. В отдельных терминалах запусти `kubectl -n places-for-kissing port-forward svc/catalog 8001:8080` и `kubectl -n places-for-kissing port-forward svc/sales 8003:8080`. PostgreSQL наружу не открываем. Удаление релиза приложения не затрагивает базу; удаление релиза PostgreSQL или namespace может удалить том и данные.
+Домен и Ingress не нужны. В отдельных терминалах запусти `kubectl -n places-for-kissing port-forward svc/catalog 8001:8080`, `kubectl -n places-for-kissing port-forward svc/sales 8003:8080` и `kubectl -n places-for-kissing port-forward svc/auth 8005:8080`. PostgreSQL наружу не открываем. Удаление релиза приложения не затрагивает базу; удаление релиза PostgreSQL или namespace может удалить том и данные.
 
 ### Еженедельная JSON-выгрузка
 
@@ -223,6 +236,9 @@ done
 
 | Дата | Решение |
 |---|---|
+| 20.12.2026 | В `sales` вход переведён с временных заголовков `X-User-Id`/`X-User-Role` на токен `auth`: бронь, оплата и просмотр своих броней — роль `viewer`, продажа в кассе и поиск брони по коду — роль `cashier`. Список мест сеанса открыт. |
+| 20.12.2026 | В `catalog` чтение (GET) открыто, изменения (создание, правка, смена статуса, удаление фильмов, жанров и людей) требуют токен `auth` с ролью `admin`. |
+| 20.12.2026 | Вход реализует сервис `auth`: JWT на RS256, роли `admin`, `cashier`, `viewer`. Зритель регистрируется сам, админов и кассиров заводит админ, первый админ — командой `app:create-admin`. Access-токен без refresh. |
 | 14.12.2026 | После публикации образов GitHub Actions проверяет развёртывание в одноразовом kind-кластере: устанавливает релизы, ждёт миграций, проверяет оба `/health` и удаляет кластер. |
 | 13.12.2026 | Образы `catalog` и `sales` публикуются в GHCR с тегом по полному SHA коммита после успешных тестов на `develop`. На PR публикация не запускается. |
 | 12.12.2026 | Helm-чарты `catalog` и `sales` хранятся рядом с кодом. PostgreSQL вынесен в `deploy/helm/postgresql` и устанавливается отдельным релизом для каждого приложения. |

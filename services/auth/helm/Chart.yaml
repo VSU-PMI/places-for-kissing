@@ -1,0 +1,5 @@
+apiVersion: v2
+name: auth
+description: Локальный Kubernetes-релиз auth
+type: application
+version: 0.1.0
