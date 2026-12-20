@@ -14,8 +14,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[Route('/api/v1/sessions', name: 'session_')]
 final readonly class SessionController
 {
-    public function __construct(private JsonRequest $json)
-    {
+    public function __construct(
+        private JsonRequest $json,
+        private CurrentUser $currentUser,
+    ) {
     }
 
     #[Route('', name: 'list', methods: ['GET'])]
@@ -33,6 +35,7 @@ final readonly class SessionController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request, SessionHandler $handler): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $data = $this->json->decode($request, new Assert\Collection(fields: [
             'filmId' => new Assert\Required([new Assert\Type('string'), new Assert\Uuid()]),
             'hallId' => new Assert\Required([new Assert\Type('string'), new Assert\Uuid()]),
