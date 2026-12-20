@@ -156,8 +156,8 @@ jobs:
                   --from-file=JWT_PRIVATE_KEY="$jwt_dir/private.pem" \
                   --from-file=JWT_PUBLIC_KEY="$jwt_dir/public.pem"
                 ;;
-              catalog|sales)
-                # catalog и sales проверяют токены auth публичным ключом.
+              catalog|sales|scheduling)
+                # catalog, sales и scheduling проверяют токены auth публичным ключом.
                 kubectl -n "$NAMESPACE" create secret generic "$service-env" \
                   "${secret_args[@]}" \
                   --from-file=JWT_PUBLIC_KEY="$jwt_dir/public.pem"
