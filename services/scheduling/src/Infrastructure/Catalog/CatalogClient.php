@@ -1,7 +1,10 @@
 <?php
+
 declare(strict_types=1);
+
 namespace App\Infrastructure\Catalog;
-/**
+
+/*
  * Небольшой HTTP-клиент catalog без общей базы данных: Scheduling владеет только своими данными.
  */
 
@@ -9,20 +12,40 @@ use App\Domain\Film\FilmProvider;
 
 final readonly class CatalogClient implements FilmProvider
 {
-    public function __construct(private string $baseUrl) {}
+    public function __construct(private string $baseUrl)
+    {
+    }
+
     /** @return array{id:string,title?:string,durationMinutes:int,status:string} */
     public function getFilm(string $id): array
     {
-        $url=rtrim($this->baseUrl,'/').'/api/v1/films/'.$id;
-        $context=stream_context_create(['http'=>['method'=>'GET','timeout'=>5,'ignore_errors'=>true,'header'=>"Accept: application/json\r\n"]]);
-        $body=@file_get_contents($url,false,$context);
-        $status=0;
-        foreach ($http_response_header ?? [] as $header) if (preg_match('/^HTTP\/\S+\s+(\d+)/',$header,$m)) $status=(int)$m[1];
-        if ($body===false || $status===0) throw new CatalogUnavailable('Не удалось связаться с catalog');
-        if ($status===404) throw new FilmNotFound('Фильм не найден');
-        if ($status<200 || $status>=300) throw new CatalogUnavailable('Сервис catalog вернул ошибку');
-        try { $film=json_decode($body,true,512,JSON_THROW_ON_ERROR); } catch (\JsonException) { throw new CatalogUnavailable('Некорректный ответ catalog'); }
-        if (!is_array($film) || !isset($film['durationMinutes'],$film['status']) || !is_int($film['durationMinutes']) || !is_string($film['status'])) throw new CatalogUnavailable('Ответ catalog не соответствует контракту');
+        $url = rtrim($this->baseUrl, '/') . '/api/v1/films/' . $id;
+        $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 5, 'ignore_errors' => true, 'header' => "Accept: application/json\r\n"]]);
+        $body = @file_get_contents($url, false, $context);
+        $status = 0;
+        foreach ($http_response_header ?? [] as $header) {
+            if (preg_match('/^HTTP\/\S+\s+(\d+)/', $header, $m)) {
+                $status = (int) $m[1];
+            }
+        }
+        if ($body === false || $status === 0) {
+            throw new CatalogUnavailable('Could not reach catalog');
+        }
+        if ($status === 404) {
+            throw new FilmNotFound('Film not found');
+        }
+        if ($status < 200 || $status >= 300) {
+            throw new CatalogUnavailable('Catalog returned an error');
+        }
+        try {
+            $film = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new CatalogUnavailable('Invalid response from catalog');
+        }
+        if (!is_array($film) || !isset($film['durationMinutes'],$film['status']) || !is_int($film['durationMinutes']) || !is_string($film['status'])) {
+            throw new CatalogUnavailable('Catalog response does not match the contract');
+        }
+
         return $film;
     }
 }
