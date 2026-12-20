@@ -1,4 +1,4 @@
-git diff -- deploy/local/docker-compose.yml<?php
+<?php
 
 declare(strict_types=1);
 
