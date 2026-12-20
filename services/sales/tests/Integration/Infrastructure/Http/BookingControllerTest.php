@@ -88,7 +88,7 @@ final class BookingControllerTest extends ApiTestCase
 
     public function testBrokenJsonIsRejected(): void
     {
-        $this->client->setServerParameters(['HTTP_X_USER_ID' => self::VIEWER_ID, 'HTTP_X_USER_ROLE' => 'viewer']);
+        $this->client->setServerParameters(['HTTP_AUTHORIZATION' => 'Bearer ' . $this->bearer(self::VIEWER_ID, 'viewer')]);
 
         $this->assertError($this->request('POST', '/api/v1/bookings', '{'), 400, 'MALFORMED_REQUEST');
     }
@@ -110,7 +110,7 @@ final class BookingControllerTest extends ApiTestCase
      */
     private function book(array $seats, string $sessionId = self::SESSION, string $role = 'viewer'): Response
     {
-        $this->client->setServerParameters(['HTTP_X_USER_ID' => self::VIEWER_ID, 'HTTP_X_USER_ROLE' => $role]);
+        $this->client->setServerParameters(['HTTP_AUTHORIZATION' => 'Bearer ' . $this->bearer(self::VIEWER_ID, $role)]);
 
         return $this->request('POST', '/api/v1/bookings', [
             'sessionId' => $sessionId,

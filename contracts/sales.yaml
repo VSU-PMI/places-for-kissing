@@ -59,9 +59,8 @@ paths:
       operationId: createBooking
       summary: Забронировать места (зритель)
       description: Бронируются все места или ни одного. Бронь действует 15 минут (настраивается).
-      parameters:
-      - $ref: '#/components/parameters/UserId'
-      - $ref: '#/components/parameters/UserRole'
+      security:
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -94,9 +93,9 @@ paths:
       - bookings
       operationId: findBookings
       summary: Найти бронь по коду (кассир)
+      security:
+      - bearerAuth: []
       parameters:
-      - $ref: '#/components/parameters/UserId'
-      - $ref: '#/components/parameters/UserRole'
       - name: code
         in: query
         required: true
@@ -138,9 +137,8 @@ paths:
       operationId: getBooking
       summary: Бронь
       description: Зритель видит только свои брони, кассир любые.
-      parameters:
-      - $ref: '#/components/parameters/UserId'
-      - $ref: '#/components/parameters/UserRole'
+      security:
+      - bearerAuth: []
       responses:
         '200':
           description: Бронь
@@ -158,9 +156,8 @@ paths:
       operationId: cancelBooking
       summary: Отменить неоплаченную бронь
       description: 'Повторная отмена не считается ошибкой. Оплаченную бронь отменить нельзя: возврата билетов нет.'
-      parameters:
-      - $ref: '#/components/parameters/UserId'
-      - $ref: '#/components/parameters/UserRole'
+      security:
+      - bearerAuth: []
       responses:
         '204':
           description: Бронь отменена, места свободны
@@ -186,9 +183,8 @@ paths:
       summary: Оплатить бронь
       description: Оплата имитируется. Зритель платит за свою бронь, кассир за любую. Повторная оплата возвращает
         ту же бронь.
-      parameters:
-      - $ref: '#/components/parameters/UserId'
-      - $ref: '#/components/parameters/UserRole'
+      security:
+      - bearerAuth: []
       responses:
         '200':
           description: Билеты проданы
@@ -209,9 +205,8 @@ paths:
       operationId: sellSeats
       summary: Продать места в кассе (кассир)
       description: 'Без временной брони: сразу `paid`. Продаются все места или ни одного.'
-      parameters:
-      - $ref: '#/components/parameters/UserId'
-      - $ref: '#/components/parameters/UserRole'
+      security:
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -240,25 +235,12 @@ paths:
         '503':
           $ref: '#/components/responses/SchedulingUnavailable'
 components:
-  parameters:
-    UserId:
-      name: X-User-Id
-      in: header
-      required: true
-      schema:
-        type: string
-        format: uuid
-      description: Временная замена входа, только для разработки.
-    UserRole:
-      name: X-User-Role
-      in: header
-      required: true
-      schema:
-        type: string
-        enum:
-        - viewer
-        - cashier
-      description: Временная замена входа, только для разработки.
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access-токен из сервиса auth. Роль в клейме role (viewer или cashier).
   schemas:
     Seat:
       type: object
