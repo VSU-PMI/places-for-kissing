@@ -25,6 +25,11 @@ interface BookingRepository
     public function findByCode(string $code): ?Booking;
 
     /**
+     * @return list<Booking> брони пользователя, новые сверху
+     */
+    public function findByUser(Uuid $userId): array;
+
+    /**
      * Применяет изменение к брони в транзакции, заблокировав её строку: две оплаты или оплата
      * с отменой одной брони выполняются по очереди. Если $change бросает исключение, ничего не сохраняется.
      *

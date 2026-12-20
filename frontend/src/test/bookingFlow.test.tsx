@@ -34,7 +34,6 @@ function renderPage(role: 'viewer' | 'cashier') {
   );
 }
 
-beforeEach(() => localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('выбор мест на сеанс', () => {

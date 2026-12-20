@@ -19,6 +19,10 @@ export const salesApi = {
   sellSeats: (sessionId: string, seats: Seat[]) =>
     call<Booking>('/api/v1/sales', { method: 'POST', body: { sessionId, seats } }),
 
+  /** Все брони вошедшего зрителя, новые сверху. */
+  listMyBookings: (signal?: AbortSignal) =>
+    call<{ items: Booking[] }>('/api/v1/bookings', { signal }).then((r) => r.items),
+
   /** Кассир ищет бронь по коду, который назвал зритель. */
   findBookings: (code: string) =>
     call<{ items: Booking[] }>('/api/v1/bookings', { query: { code } }).then((r) => r.items),

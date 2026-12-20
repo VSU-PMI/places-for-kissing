@@ -8,7 +8,8 @@ use App\Application\CancelBooking\CancelBooking;
 use App\Application\CancelBooking\CancelBookingHandler;
 use App\Application\CreateBooking\CreateBooking;
 use App\Application\CreateBooking\CreateBookingHandler;
-use App\Application\FindBookingByCode\FindBookingByCodeHandler;
+use App\Application\FindBookings\FindBookings;
+use App\Application\FindBookings\FindBookingsHandler;
 use App\Application\GetBooking\GetBooking;
 use App\Application\GetBooking\GetBookingHandler;
 use App\Application\PayBooking\PayBooking;
@@ -43,17 +44,24 @@ final readonly class BookingController
         );
     }
 
+    /**
+     * Зритель без code получает все свои брони, с code — свою бронь с этим кодом.
+     * Кассир ищет любую бронь, но только по коду: выгрузки всех броней нет.
+     */
     #[Route('', name: 'find', methods: ['GET'])]
-    public function find(Request $request, FindBookingByCodeHandler $findByCode): Response
+    public function find(Request $request, FindBookingsHandler $findBookings): Response
     {
-        $this->currentUser->requireRole($request, 'cashier');
-        $this->jsonRequest->validate(['code' => $request->query->get('code')], new Assert\Collection(fields: [
-            'code' => new Assert\Sequentially([new Assert\Type('string'), new Assert\NotBlank(normalizer: 'trim')]),
-        ]));
+        $actor = $this->currentUser->authenticate($request);
+        $code = $request->query->get('code');
+        if ($code !== null || $actor->isCashier()) {
+            $this->jsonRequest->validate(['code' => $code], new Assert\Collection(fields: [
+                'code' => new Assert\Sequentially([new Assert\Type('string'), new Assert\NotBlank(normalizer: 'trim')]),
+            ]));
+        }
 
-        $booking = $findByCode((string) $request->query->get('code'));
+        $bookings = $findBookings(new FindBookings($code === null ? null : (string) $code, $actor->ownerFilter()));
 
-        return new ApiJsonResponse(['items' => $booking === null ? [] : [BookingResponse::toArray($booking)]]);
+        return new ApiJsonResponse(['items' => array_map(BookingResponse::toArray(...), $bookings)]);
     }
 
     #[Route('/{bookingId}', name: 'get', methods: ['GET'])]
