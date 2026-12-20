@@ -15,6 +15,7 @@ parameters:
     # Срок жизни access-токена в секундах и его издатель.
     env(JWT_TTL): '3600'
     env(JWT_ISSUER): 'auth'
+    env(EXPORT_DIR): '%kernel.project_dir%/var/export'
 
 services:
     # default configuration for services in *this* file
