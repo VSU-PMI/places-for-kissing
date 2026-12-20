@@ -15,6 +15,11 @@ services:
     env_file: ../../services/catalog/.env
     environment:
       DATABASE_URL: "postgresql://catalog:catalog@catalog-postgres:5432/catalog?serverVersion=16&charset=utf8"
+      # Только публичный ключ RS256: catalog проверяет токены auth, приватный ключ ему не нужен.
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+      JWT_ISSUER: auth
+    volumes:
+      - ./jwt/public.pem:/keys/public.pem:ro
 
     depends_on:
       - catalog-postgres

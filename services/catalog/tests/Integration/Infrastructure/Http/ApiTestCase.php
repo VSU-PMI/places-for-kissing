@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Infrastructure\Http;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Firebase\JWT\JWT;
 use League\OpenAPIValidation\PSR7\Exception\ValidationFailed as ContractViolation;
 use League\OpenAPIValidation\PSR7\PathFinder;
 use League\OpenAPIValidation\PSR7\ResponseValidator;
@@ -15,6 +16,7 @@ use Nyholm\Psr7\Response as PsrResponse;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Основа интеграционных тестов API:
@@ -36,14 +38,41 @@ abstract class ApiTestCase extends WebTestCase
     /**
      * Отправляет запрос и сверяет ответ с контрактом.
      *
-     * @param array<mixed>|string|null $body массив кодируется в JSON, строка уходит как есть (для проверки битого JSON)
+     * Изменения требуют роль admin, поэтому по умолчанию запрос уходит с токеном администратора;
+     * чтение (GET) открыто и токен просто игнорирует. Для проверки входа есть requestAnonymous и token('viewer').
+     *
+     * @param array<mixed>|string|null $body  массив кодируется в JSON, строка уходит как есть (для проверки битого JSON)
+     * @param string|null              $token access-токен; null — токен администратора по умолчанию
      */
-    protected function request(string $method, string $uri, array|string|null $body = null): Response
+    protected function request(string $method, string $uri, array|string|null $body = null, ?string $token = null): Response
     {
+        return $this->send($method, $uri, $body, $token ?? $this->token());
+    }
+
+    /**
+     * Запрос без заголовка Authorization — для проверки ответа 401.
+     *
+     * @param array<mixed>|string|null $body
+     */
+    protected function requestAnonymous(string $method, string $uri, array|string|null $body = null): Response
+    {
+        return $this->send($method, $uri, $body, null);
+    }
+
+    /**
+     * @param array<mixed>|string|null $body
+     */
+    private function send(string $method, string $uri, array|string|null $body, ?string $bearer): Response
+    {
+        $server = ['CONTENT_TYPE' => 'application/json'];
+        if ($bearer !== null) {
+            $server['HTTP_AUTHORIZATION'] = 'Bearer ' . $bearer;
+        }
+
         $this->client->request(
             $method,
             $uri,
-            server: ['CONTENT_TYPE' => 'application/json'],
+            server: $server,
             content: is_array($body) ? json_encode($body, \JSON_THROW_ON_ERROR) : $body,
         );
 
@@ -51,6 +80,27 @@ abstract class ApiTestCase extends WebTestCase
         $this->assertResponseMatchesContract($method, $uri, $response);
 
         return $response;
+    }
+
+    /**
+     * Подписывает тестовый access-токен приватным ключом из пары, созданной в tests/bootstrap.php.
+     * Приложение проверит его публичным ключом той же пары (JWT_PUBLIC_KEY_FILE в .env.test).
+     */
+    protected function token(string $role = 'admin', ?Uuid $sub = null): string
+    {
+        $now = time();
+
+        return JWT::encode(
+            [
+                'iss' => 'auth',
+                'sub' => ($sub ?? Uuid::v4())->toRfc4122(),
+                'role' => $role,
+                'iat' => $now,
+                'exp' => $now + 3600,
+            ],
+            (string) file_get_contents(self::$kernel->getProjectDir() . '/var/jwt/private.pem'),
+            'RS256',
+        );
     }
 
     /**

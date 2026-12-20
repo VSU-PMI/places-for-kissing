@@ -25,6 +25,7 @@ final readonly class GenreController
 {
     public function __construct(
         private JsonRequest $jsonRequest,
+        private CurrentUser $currentUser,
     ) {
     }
 
@@ -37,6 +38,7 @@ final readonly class GenreController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request, CreateGenreHandler $createGenre): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $name = $this->readName($request);
 
         return new ApiJsonResponse(self::toArray($createGenre(new CreateGenre($name))), Response::HTTP_CREATED);
@@ -45,14 +47,16 @@ final readonly class GenreController
     #[Route('/{genreId}', name: 'rename', methods: ['PUT'])]
     public function rename(string $genreId, Request $request, RenameGenreHandler $renameGenre): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $name = $this->readName($request);
 
         return new ApiJsonResponse(self::toArray($renameGenre(new RenameGenre($genreId, $name))));
     }
 
     #[Route('/{genreId}', name: 'delete', methods: ['DELETE'])]
-    public function delete(string $genreId, DeleteGenreHandler $deleteGenre): Response
+    public function delete(string $genreId, Request $request, DeleteGenreHandler $deleteGenre): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $deleteGenre(new DeleteGenre($genreId));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
