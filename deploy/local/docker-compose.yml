@@ -85,6 +85,11 @@ services:
     environment:
       DATABASE_URL: "postgresql://scheduling:scheduling@scheduling-postgres:5432/scheduling?serverVersion=16&charset=utf8"
       CATALOG_BASE_URL: "http://catalog-php:8080"
+      # Только публичный ключ RS256: scheduling проверяет токены auth, приватный ключ ему не нужен.
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+      JWT_ISSUER: auth
+    volumes:
+      - ./jwt/public.pem:/keys/public.pem:ro
     depends_on:
       - scheduling-postgres
       - catalog-php

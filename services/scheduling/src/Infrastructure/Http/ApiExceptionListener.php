@@ -21,6 +21,8 @@ final class ApiExceptionListener
     private const array ERRORS = [
         MalformedRequest::class => [400, 'MALFORMED_REQUEST'],
         ValidationFailed::class => [422, 'VALIDATION_FAILED'],
+        Unauthorized::class => [401, 'UNAUTHORIZED'],
+        Forbidden::class => [403, 'FORBIDDEN'],
         HallNotFound::class => [404, 'HALL_NOT_FOUND'],
         SessionNotFound::class => [404, 'SESSION_NOT_FOUND'],
         FilmNotFound::class => [404, 'FILM_NOT_FOUND'],

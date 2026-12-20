@@ -14,8 +14,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[Route('/api/v1/halls', name: 'hall_')]
 final readonly class HallController
 {
-    public function __construct(private JsonRequest $json)
-    {
+    public function __construct(
+        private JsonRequest $json,
+        private CurrentUser $currentUser,
+    ) {
     }
 
     #[Route('', name: 'list', methods: ['GET'])]
@@ -33,6 +35,7 @@ final readonly class HallController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request, HallHandler $handler): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $data = $this->json->decode($request, new Assert\Collection(fields: [
             'name' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank(normalizer: 'trim'), new Assert\Length(max: 100)]),
             'rows' => new Assert\Required([new Assert\Type('array'), new Assert\Count(min: 1, max: 30), new Assert\All([new Assert\Type('integer'), new Assert\Range(min: 1, max: 50)])]),
@@ -45,6 +48,7 @@ final readonly class HallController
     #[Route('/{hallId}/status', name: 'status', methods: ['PUT'])]
     public function retire(string $hallId, Request $request, HallHandler $handler): Response
     {
+        $this->currentUser->requireRole($request, 'admin');
         $this->json->decode($request, new Assert\Collection(fields: ['status' => new Assert\Required(new Assert\IdenticalTo('retired'))]));
 
         return new ApiJsonResponse(self::serialize($handler->retire($hallId)));
