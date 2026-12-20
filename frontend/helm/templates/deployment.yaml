@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: frontend
+          image: {{ printf "%s:%s" .Values.imageRepository .Values.imageTag | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SCHEDULING_MODE
+              value: {{ .Values.schedulingMode | quote }}
+            - name: CATALOG_UPSTREAM
+              value: {{ .Values.upstreams.catalog | quote }}
+            - name: SALES_UPSTREAM
+              value: {{ .Values.upstreams.sales | quote }}
+            - name: SCHEDULING_UPSTREAM
+              value: {{ .Values.upstreams.scheduling | quote }}
+            - name: NGINX_RESOLVER
+              value: {{ .Values.dnsResolver | quote }}
+          readinessProbe:
+            httpGet:
+              path: /config.js
+              port: 8080

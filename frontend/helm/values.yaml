@@ -1,0 +1,12 @@
+imageRepository: ghcr.io/vsu-pmi/places-for-kissing/frontend
+imageTag: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+# mock — залы и сеансы хранятся в браузере (пока нет сервиса scheduling), api — запросы в scheduling.
+schedulingMode: mock
+upstreams:
+  catalog: http://catalog:8080
+  sales: http://sales:8080
+  scheduling: http://scheduling:8080
+# DNS кластера, нужен nginx для проксирования по имени сервиса.
+dnsResolver: kube-dns.kube-system.svc.cluster.local
