@@ -9,6 +9,7 @@ use App\Domain\Booking\BookingCancelled;
 use App\Domain\Booking\BookingExpired;
 use App\Domain\Booking\BookingNotFound;
 use App\Domain\Booking\SeatAlreadyTaken;
+use App\Domain\Booking\TicketNotFound;
 use App\Domain\Session\SeatNotFound;
 use App\Domain\Session\SessionAlreadyStarted;
 use App\Domain\Session\SessionNotFound;
@@ -39,6 +40,7 @@ final class ApiExceptionListener
         SeatNotFound::class => [Response::HTTP_UNPROCESSABLE_ENTITY, 'SEAT_NOT_FOUND'],
         SeatAlreadyTaken::class => [Response::HTTP_CONFLICT, 'SEAT_ALREADY_TAKEN'],
         BookingNotFound::class => [Response::HTTP_NOT_FOUND, 'BOOKING_NOT_FOUND'],
+        TicketNotFound::class => [Response::HTTP_NOT_FOUND, 'TICKET_NOT_FOUND'],
         BookingExpired::class => [Response::HTTP_CONFLICT, 'BOOKING_EXPIRED'],
         BookingCancelled::class => [Response::HTTP_CONFLICT, 'BOOKING_CANCELLED'],
         BookingAlreadyPaid::class => [Response::HTTP_CONFLICT, 'BOOKING_ALREADY_PAID'],

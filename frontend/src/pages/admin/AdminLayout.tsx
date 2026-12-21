@@ -8,6 +8,7 @@ const TABS = [
   ['halls', 'Залы'],
   ['genres', 'Жанры'],
   ['people', 'Люди'],
+  ['journal', 'Журнал'],
 ] as const;
 
 export function AdminLayout() {

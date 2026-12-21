@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Film;
 
+use App\Domain\Audit\AuditCreatedAt;
+use App\Domain\Audit\AuditFields;
 use App\Domain\Genre\Genre;
 use App\Domain\Person\Person;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -21,6 +23,9 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'film')]
 class Film
 {
+    use AuditFields;
+    use AuditCreatedAt;
+
     public const int TITLE_MAX_LENGTH = 255;
     public const int DESCRIPTION_MAX_LENGTH = 10000;
     public const int DURATION_MIN_MINUTES = 1;

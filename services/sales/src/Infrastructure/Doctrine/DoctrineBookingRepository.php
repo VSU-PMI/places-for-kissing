@@ -91,6 +91,8 @@ final readonly class DoctrineBookingRepository implements BookingRepository
 
     private function releaseExpired(Uuid $sessionId, \DateTimeImmutable $now): void
     {
+        // Просроченные брони снимает система, а не тот, чей запрос это запустил.
+        $this->entityManager->getConnection()->executeQuery("SELECT set_config('audit.as_system', 'on', true)");
         $this->entityManager->getConnection()->executeStatement(
             <<<'SQL'
                 WITH expired AS (
@@ -102,5 +104,6 @@ final readonly class DoctrineBookingRepository implements BookingRepository
                 SQL,
             ['session' => $sessionId->toRfc4122(), 'now' => $now->format(\DATE_ATOM)],
         );
+        $this->entityManager->getConnection()->executeQuery("SELECT set_config('audit.as_system', 'off', true)");
     }
 }

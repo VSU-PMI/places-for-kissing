@@ -14,7 +14,7 @@ info:
     - цена фиксируется в билете в момент брони или продажи;
     - после начала сеанса бронь, продажа и оплата закрыты.
 
-    Ошибки возвращаются в формате `{"error": "КОД", "message": "Описание"}`. Поля аудита будут добавлены вместе с общим модулем.
+    Ошибки возвращаются в формате `{"error": "КОД", "message": "Описание"}`. Автор, редактор и история изменений доступны в `/api/v1/audit`.
 servers:
 - url: http://localhost:8003
   description: Локальный запуск
@@ -239,6 +239,55 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '503':
           $ref: '#/components/responses/SchedulingUnavailable'
+  /api/v1/audit/{type}:
+    get:
+      summary: Журнал изменений по типу данных (только admin)
+      operationId: getAuditJournal
+      security:
+      - bearerAuth: []
+      parameters:
+      - {name: type, in: path, required: true, schema: {type: string, enum: [booking, ticket]}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Записи журнала, новые сверху
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}
+        '401': {description: Нет токена}
+        '403': {description: Не администратор}
+        '422': {description: Неверные параметры}
+  /api/v1/audit/{type}/{id}:
+    get:
+      summary: Автор, последний редактор, даты и история записи (только admin)
+      operationId: getAuditRecord
+      security:
+      - bearerAuth: []
+      parameters:
+      - {name: type, in: path, required: true, schema: {type: string, enum: [booking, ticket]}}
+      - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Сведения аудита; actor = UUID пользователя или system
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [createdBy, createdAt, updatedBy, updatedAt, history]
+                properties:
+                  createdBy: {type: string}
+                  createdAt: {type: string, format: date-time}
+                  updatedBy: {type: string}
+                  updatedAt: {type: string, format: date-time}
+                  history: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}
+        '401': {description: Нет токена}
+        '403': {description: Не администратор}
+        '404': {description: Записи нет или идентификатор не UUID}
 components:
   securitySchemes:
     bearerAuth:
@@ -247,6 +296,17 @@ components:
       bearerFormat: JWT
       description: Access-токен из сервиса auth. Роль в клейме role (viewer или cashier).
   schemas:
+    AuditEntry:
+      type: object
+      required: [id, entityType, entityId, action, actor, changedAt, changes]
+      properties:
+        id: {type: string, format: uuid}
+        entityType: {type: string}
+        entityId: {type: string, format: uuid}
+        action: {type: string, enum: [create, update, delete]}
+        actor: {type: string}
+        changedAt: {type: string, format: date-time}
+        changes: {type: object, additionalProperties: true}
     Seat:
       type: object
       additionalProperties: false
