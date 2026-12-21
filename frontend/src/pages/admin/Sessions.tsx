@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { catalogApi } from '../../api/catalog';
 import { schedulingApi } from '../../api/scheduling';
+import type { CinemaSession } from '../../api/types';
 import { config } from '../../config';
 import { Empty, ErrorBox, Loading } from '../../components/ui';
 import { errorText } from '../../lib/errors';
@@ -18,6 +19,7 @@ export function Sessions() {
     return { films, halls, sessions };
   }, []);
 
+  const [editingId, setEditingId] = useState<string>();
   const [filmId, setFilmId] = useState('');
   const [hallId, setHallId] = useState('');
   const [startsLocal, setStartsLocal] = useState(() => {
@@ -28,7 +30,7 @@ export function Sessions() {
   });
   const [priceRub, setPriceRub] = useState(450);
   const [problem, setProblem] = useState<string>();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<string>();
 
   if (data.loading && !data.data) return <Loading />;
   if (data.error != null && !data.data) return <ErrorBox error={data.error} onRetry={data.reload} />;
@@ -44,19 +46,51 @@ export function Sessions() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setProblem(undefined);
-    setSaved(false);
+    setSaved(undefined);
     if (!chosenFilm) return;
 
     const startsAt = new Date(startsLocal).toISOString();
-    const clash = findOverlap({ hallId, startsAt, durationMinutes: chosenFilm.durationMinutes }, sessions, filmsById, config.cleaningMinutes);
+    // С самим собой переносимый сеанс не пересекается.
+    const others = sessions.filter((s) => s.id !== editingId);
+    const clash = findOverlap({ hallId, startsAt, durationMinutes: chosenFilm.durationMinutes }, others, filmsById, config.cleaningMinutes);
     if (clash) {
       const other = filmsById.get(clash.filmId);
       setProblem(`В этом зале в это время идёт «${other?.title ?? 'другой сеанс'}» (начало ${formatDateTime(clash.startsAt)}). Выберите другое время или зал.`);
       return;
     }
     try {
-      await schedulingApi.createSession({ filmId, hallId, startsAt, price: rublesToKopecks(priceRub) });
-      setSaved(true);
+      const input = { filmId, hallId, startsAt, price: rublesToKopecks(priceRub) };
+      if (editingId) await schedulingApi.updateSession(editingId, input);
+      else await schedulingApi.createSession(input);
+      setSaved(editingId ? 'Сеанс изменён.' : 'Сеанс добавлен.');
+      setEditingId(undefined);
+      data.reload();
+    } catch (error) {
+      setProblem(errorText(error));
+    }
+  };
+
+  const edit = (session: CinemaSession) => {
+    setProblem(undefined);
+    setSaved(undefined);
+    setEditingId(session.id);
+    // Снятого с проката фильма и закрытого зала в списках нет: их нужно выбрать заново.
+    setFilmId(inRotation.some((f) => f.id === session.filmId) ? session.filmId : '');
+    setHallId(activeHalls.some((h) => h.id === session.hallId) ? session.hallId : '');
+    setStartsLocal(toLocalInputValue(new Date(session.startsAt)));
+    setPriceRub(session.price / 100);
+    window.scrollTo({ top: 0 });
+  };
+
+  const cancel = async (session: CinemaSession) => {
+    const title = filmsById.get(session.filmId)?.title ?? 'Фильм';
+    if (!window.confirm(`Отменить сеанс «${title}», ${formatDateTime(session.startsAt)}?`)) return;
+    setProblem(undefined);
+    setSaved(undefined);
+    try {
+      await schedulingApi.cancelSession(session.id);
+      setSaved('Сеанс отменён.');
+      if (session.id === editingId) setEditingId(undefined);
       data.reload();
     } catch (error) {
       setProblem(errorText(error));
@@ -66,7 +100,7 @@ export function Sessions() {
   return (
     <section>
       <form className="panel form" onSubmit={submit}>
-        <h2>Новый сеанс</h2>
+        <h2>{editingId ? 'Изменить сеанс' : 'Новый сеанс'}</h2>
         <div className="field-row">
           <label className="field">
             <span>Фильм</span>
@@ -98,7 +132,7 @@ export function Sessions() {
           </label>
           <label className="field">
             <span>Цена билета, ₽</span>
-            <input type="number" min={1} value={priceRub} onChange={(e) => setPriceRub(Number(e.target.value))} required />
+            <input type="number" min={1} step="any" value={priceRub} onChange={(e) => setPriceRub(Number(e.target.value))} required />
           </label>
         </div>
         <p className="muted">
@@ -109,11 +143,16 @@ export function Sessions() {
             {problem}
           </p>
         )}
-        {saved && <p className="notice notice-ok">Сеанс добавлен.</p>}
+        {saved && <p className="notice notice-ok">{saved}</p>}
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={!filmId || !hallId}>
-            Добавить сеанс
+            {editingId ? 'Сохранить' : 'Добавить сеанс'}
           </button>
+          {editingId && (
+            <button type="button" className="btn" onClick={() => setEditingId(undefined)}>
+              Не менять
+            </button>
+          )}
         </div>
       </form>
 
@@ -128,6 +167,16 @@ export function Sessions() {
               </div>
             </div>
             <span>{formatMoney(s.price)}</span>
+            {new Date(s.startsAt).getTime() > Date.now() && (
+              <>
+                <button type="button" className="btn btn-small" onClick={() => edit(s)}>
+                  Изменить
+                </button>
+                <button type="button" className="btn btn-small" onClick={() => void cancel(s)}>
+                  Отменить
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>

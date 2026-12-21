@@ -166,6 +166,70 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CinemaSession' }
         '404': { $ref: '#/components/responses/SessionNotFound' }
+    put:
+      tags: [sessions]
+      operationId: updateSession
+      description: |
+        Заменяет все данные сеанса с теми же проверками, что при создании.
+        Изменить можно только будущий сеанс без действующих броней и проданных билетов: это проверяется в sales.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionInput' }
+      responses:
+        '200':
+          description: Сеанс изменён
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CinemaSession' }
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Сеанс, зал или фильм не найдены
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            SESSION_ALREADY_OVERLAPS — в зале в это время другой сеанс; SESSION_ALREADY_STARTED — сеанс уже начался;
+            SESSION_HAS_BOOKINGS — на сеанс есть брони или билеты
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503':
+          description: Сервис catalog или sales недоступен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [sessions]
+      operationId: cancelSession
+      description: |
+        Отменяет сеанс: он исчезает из расписания, запись о нём остаётся в журнале аудита.
+        Условия те же, что при изменении: сеанс не начался, броней и билетов на него нет.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Сеанс отменён
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/SessionNotFound' }
+        '409':
+          description: SESSION_ALREADY_STARTED — сеанс уже начался; SESSION_HAS_BOOKINGS — на сеанс есть брони или билеты
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Сервис sales недоступен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/v1/audit/{type}:
     get:
       summary: Журнал изменений по типу данных (только admin)

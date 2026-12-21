@@ -7,10 +7,13 @@ namespace App\Infrastructure\Http;
 use App\Domain\Hall\HallNotFound;
 use App\Domain\Session\InvalidSession;
 use App\Domain\Session\SessionAlreadyOverlaps;
+use App\Domain\Session\SessionAlreadyStarted;
+use App\Domain\Session\SessionHasBookings;
 use App\Domain\Session\SessionNotFound;
 use App\Infrastructure\Catalog\CatalogUnavailable;
 use App\Infrastructure\Catalog\FilmNotFound;
 use App\Infrastructure\Observability\HttpObserver;
+use App\Infrastructure\Sales\SalesUnavailable;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -28,7 +31,10 @@ final class ApiExceptionListener
         FilmNotFound::class => [404, 'FILM_NOT_FOUND'],
         InvalidSession::class => [422, 'INVALID_SESSION'],
         SessionAlreadyOverlaps::class => [409, 'SESSION_ALREADY_OVERLAPS'],
+        SessionAlreadyStarted::class => [409, 'SESSION_ALREADY_STARTED'],
+        SessionHasBookings::class => [409, 'SESSION_HAS_BOOKINGS'],
         CatalogUnavailable::class => [503, 'CATALOG_UNAVAILABLE'],
+        SalesUnavailable::class => [503, 'SALES_UNAVAILABLE'],
     ];
 
     public function __invoke(ExceptionEvent $event): void
