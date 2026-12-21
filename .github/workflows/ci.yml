@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
   push:
-    branches: [develop]
+    branches: [develop, main]
 
 permissions:
   contents: read
@@ -65,7 +65,7 @@ jobs:
 
   publish:
     name: Publish ${{ matrix.service }} to GHCR
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
     needs: [prepare, tests]
     runs-on: ubuntu-latest
     strategy:
@@ -93,7 +93,7 @@ jobs:
 
   verify-deploy:
     name: Verify Helm deployment in kind
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
     needs: [prepare, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
