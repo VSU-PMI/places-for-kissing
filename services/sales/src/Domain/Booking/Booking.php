@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Booking;
 
+use App\Domain\Audit\AuditFields;
 use App\Domain\Session\Seat;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -22,6 +23,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_booking_user', columns: ['user_id', 'created_at'])]
 class Booking
 {
+    use AuditFields;
+
     /** Без похожих символов 0/O и 1/I/L: код диктуют кассиру. */
     private const string CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     private const int CODE_LENGTH = 6;

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Session;
 
+use App\Domain\Audit\AuditCreatedAt;
+use App\Domain\Audit\AuditFields;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Types\UuidType;
@@ -13,6 +15,9 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'cinema_session')]
 class CinemaSession
 {
+    use AuditFields;
+    use AuditCreatedAt;
+
     #[ORM\Id]
     #[ORM\Column(type: UuidType::NAME)]
     private Uuid $id;

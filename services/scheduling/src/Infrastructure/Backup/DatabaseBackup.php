@@ -64,11 +64,14 @@ final readonly class DatabaseBackup
         if ($snapshot->service !== self::SERVICE) {
             throw new InvalidSnapshot(sprintf('Export belongs to service "%s"', $snapshot->service));
         }
-        $unknown = array_diff(array_keys($snapshot->tables), self::TABLES);
+        // В выгрузках, сделанных до появления аудита, журнала нет: считаем его пустым.
+        $tables = $snapshot->tables + ['audit_log' => []];
+
+        $unknown = array_diff(array_keys($tables), self::TABLES);
         if ($unknown !== []) {
             throw new InvalidSnapshot(sprintf('Unknown table "%s"', reset($unknown)));
         }
-        $missing = array_diff(self::TABLES, array_keys($snapshot->tables));
+        $missing = array_diff(self::TABLES, array_keys($tables));
         if ($missing !== []) {
             throw new InvalidSnapshot(sprintf('Table "%s" is missing in the export', reset($missing)));
         }
@@ -94,10 +97,10 @@ final readonly class DatabaseBackup
             $restored = [];
             foreach (self::TABLES as $table) {
                 $columns = $this->columnsOf($table);
-                foreach ($snapshot->tables[$table] as $row) {
+                foreach ($tables[$table] as $row) {
                     $this->insert($table, $columns, $row);
                 }
-                $restored[$table] = count($snapshot->tables[$table]);
+                $restored[$table] = count($tables[$table]);
             }
 
             $this->connection->commit();

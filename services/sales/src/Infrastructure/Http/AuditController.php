@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http;
 
+use App\Domain\Booking\BookingNotFound;
+use App\Domain\Booking\TicketNotFound;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\HttpFoundation\Request;
@@ -49,26 +51,30 @@ final readonly class AuditController
     public function record(string $type, string $id, Request $request): Response
     {
         $this->currentUser->requireRole($request, 'admin');
-        if (!Uuid::isValid($id)) {
-            throw new ValidationFailed('id must be a UUID');
-        }
-
-        $record = $this->connection->fetchAssociative(
+        $record = Uuid::isValid($id) ? $this->connection->fetchAssociative(
             sprintf('SELECT created_by, created_at, updated_by, updated_at FROM %s WHERE id = ?', self::TABLES[$type]),
             [$id],
-        );
+        ) : false;
+        if ($record === false) {
+            throw self::notFound($type);
+        }
         $rows = $this->connection->fetchAllAssociative(
             'SELECT * FROM audit_log WHERE entity_type = ? AND entity_id = ? ORDER BY changed_at, id',
             [$type, $id],
         );
 
         return new ApiJsonResponse([
-            'createdBy' => $record['created_by'] ?? null,
-            'createdAt' => $record ? self::date($record['created_at']) : null,
-            'updatedBy' => $record['updated_by'] ?? null,
-            'updatedAt' => $record ? self::date($record['updated_at']) : null,
+            'createdBy' => $record['created_by'],
+            'createdAt' => self::date($record['created_at']),
+            'updatedBy' => $record['updated_by'],
+            'updatedAt' => self::date($record['updated_at']),
             'history' => array_map(self::entry(...), $rows),
         ]);
+    }
+
+    private static function notFound(string $type): \Throwable
+    {
+        return $type === 'booking' ? new BookingNotFound() : new TicketNotFound();
     }
 
     /**

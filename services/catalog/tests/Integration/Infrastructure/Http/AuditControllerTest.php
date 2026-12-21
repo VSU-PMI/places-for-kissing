@@ -27,6 +27,41 @@ final class AuditControllerTest extends WebTestCase
         self::assertSame('create', $audit['history'][0]['action']);
     }
 
+    public function testChangingGenresAndActorsRecordsEditor(): void
+    {
+        $client = self::createClient();
+        $author = Uuid::v4()->toRfc4122();
+        $editor = Uuid::v4()->toRfc4122();
+        $send = static function (string $method, string $url, string $user, ?array $body = null) use ($client): array {
+            $client->request($method, $url, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer ' . self::token('admin', $user)], content: $body === null ? null : json_encode($body, \JSON_THROW_ON_ERROR));
+            self::assertResponseIsSuccessful((string) $client->getResponse()->getContent());
+
+            return json_decode((string) $client->getResponse()->getContent(), true);
+        };
+        $film = ['title' => 'Фильм ' . Uuid::v4(), 'durationMinutes' => 90, 'description' => '', 'ageRating' => '12+', 'genreIds' => [], 'directorIds' => [], 'actorIds' => []];
+        $id = $send('POST', '/api/v1/films', $author, $film)['id'];
+        $genre = $send('POST', '/api/v1/genres', $author, ['name' => 'Жанр ' . Uuid::v4()])['id'];
+        $actor = $send('POST', '/api/v1/people', $author, ['name' => 'Актёр ' . Uuid::v4()])['id'];
+
+        $send('PUT', '/api/v1/films/' . $id, $editor, ['genreIds' => [$genre], 'actorIds' => [$actor]] + $film);
+
+        $audit = $send('GET', '/api/v1/audit/film/' . $id, $editor);
+        self::assertSame($author, $audit['createdBy']);
+        self::assertSame($editor, $audit['updatedBy']);
+        $changed = array_merge(...array_map(static fn (array $entry): array => array_keys($entry['changes']), $audit['history']));
+        self::assertContains('film_genre', $changed);
+        self::assertContains('film_person', $changed);
+    }
+
+    public function testUnknownFilmIsNotFound(): void
+    {
+        $client = self::createClient();
+        foreach ([Uuid::v4()->toRfc4122(), 'abc'] as $id) {
+            $client->request('GET', '/api/v1/audit/film/' . $id, server: ['HTTP_AUTHORIZATION' => 'Bearer ' . self::token('admin', Uuid::v4()->toRfc4122())]);
+            self::assertResponseStatusCodeSame(404);
+        }
+    }
+
     public function testJournalIsForAdminOnly(): void
     {
         $client = self::createClient();

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Booking;
 
+use App\Domain\Audit\AuditCreatedAt;
+use App\Domain\Audit\AuditFields;
 use App\Domain\Session\Seat;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Types\UuidType;
@@ -22,6 +24,9 @@ use Symfony\Component\Uid\Uuid;
 )]
 class Ticket
 {
+    use AuditFields;
+    use AuditCreatedAt;
+
     public const string ACTIVE_SEAT_INDEX = 'uniq_ticket_active_seat';
 
     #[ORM\Id]

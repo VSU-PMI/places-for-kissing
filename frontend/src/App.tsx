@@ -13,6 +13,7 @@ import { AdminLayout } from './pages/admin/AdminLayout';
 import { Genres, People } from './pages/admin/Dictionary';
 import { Films } from './pages/admin/Films';
 import { Halls } from './pages/admin/Halls';
+import { Journal } from './pages/admin/Journal';
 import { Sessions } from './pages/admin/Sessions';
 import { Cashier } from './pages/cashier/Cashier';
 
@@ -43,6 +44,7 @@ export function App() {
               <Route path="halls" element={<Halls />} />
               <Route path="genres" element={<Genres />} />
               <Route path="people" element={<People />} />
+              <Route path="journal" element={<Journal />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Route>

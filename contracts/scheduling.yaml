@@ -197,7 +197,7 @@ paths:
       - bearerAuth: []
       parameters:
       - {name: type, in: path, required: true, schema: {type: string, enum: [hall, session]}}
-      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
           description: Сведения аудита; actor = UUID пользователя или system
@@ -207,14 +207,14 @@ paths:
                 type: object
                 required: [createdBy, createdAt, updatedBy, updatedAt, history]
                 properties:
-                  createdBy: {type: string, nullable: true}
-                  createdAt: {type: string, format: date-time, nullable: true}
-                  updatedBy: {type: string, nullable: true}
-                  updatedAt: {type: string, format: date-time, nullable: true}
+                  createdBy: {type: string}
+                  createdAt: {type: string, format: date-time}
+                  updatedBy: {type: string}
+                  updatedAt: {type: string, format: date-time}
                   history: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}
         '401': {description: Нет токена}
         '403': {description: Не администратор}
-        '422': {description: Неверный идентификатор}
+        '404': {description: Записи нет или идентификатор не UUID}
 components:
   securitySchemes:
     bearerAuth:

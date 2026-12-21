@@ -136,6 +136,27 @@ final class BackupCommandsTest extends KernelTestCase
         self::assertSame($before, $this->tables());
     }
 
+    public function testRestoreAcceptsExportMadeBeforeAudit(): void
+    {
+        $this->createBookings();
+        $this->runCommand('app:export', ['--dir' => $this->dir]);
+        $file = $this->exportedFile();
+        $data = json_decode((string) file_get_contents($file), true, flags: \JSON_THROW_ON_ERROR);
+        unset($data['tables']['audit_log']);
+        foreach ($data['tables'] as &$rows) {
+            foreach ($rows as &$row) {
+                unset($row['created_by'], $row['updated_by'], $row['updated_at']);
+            }
+        }
+        unset($rows, $row);
+        file_put_contents($file, json_encode($data, \JSON_THROW_ON_ERROR));
+
+        $restore = $this->runCommand('app:restore', ['file' => $file, '--replace' => true]);
+
+        self::assertSame(0, $restore->getStatusCode(), $restore->getDisplay());
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM audit_log'));
+    }
+
     public function testExportCoversEveryTableOfTheService(): void
     {
         $mapped = array_map(
