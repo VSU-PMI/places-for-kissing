@@ -24,3 +24,9 @@ services:
     App\Application\Session\SessionHandler:
         arguments:
             $cleaningMinutes: '%env(int:CLEANING_MINUTES)%'
+
+when@test:
+    services:
+        # В тестах catalog не поднимается: фильмы отдаёт заглушка.
+        App\Tests\Support\StubFilmProvider: ~
+        App\Domain\Film\FilmProvider: '@App\Tests\Support\StubFilmProvider'

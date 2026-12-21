@@ -11,15 +11,19 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class SchemaTest extends KernelTestCase
 {
-    public function testSchemaDiffDoesNotDropAudit(): void
+    /**
+     * Расхождение попало бы в следующую миграцию, созданную через migrations:diff.
+     */
+    public function testMappingMatchesMigrations(): void
     {
         // Предупреждение из самого Doctrine SchemaTool, к проекту не относится.
         Deprecation::ignoreDeprecations('https://github.com/doctrine/orm/pull/12780');
         self::bootKernel();
         $em = self::getContainer()->get(EntityManagerInterface::class);
 
-        $sql = implode("\n", (new SchemaTool($em))->getUpdateSchemaSql($em->getMetadataFactory()->getAllMetadata()));
+        $sql = (new SchemaTool($em))->getUpdateSchemaSql($em->getMetadataFactory()->getAllMetadata());
 
-        self::assertDoesNotMatchRegularExpression('/audit_log|created_by|updated_by|created_at|updated_at/', $sql);
+        // Таблицу самих миграций команда migrations:diff пропускает, а SchemaTool о ней не знает.
+        self::assertSame([], array_values(array_diff($sql, ['DROP TABLE doctrine_migration_versions'])));
     }
 }

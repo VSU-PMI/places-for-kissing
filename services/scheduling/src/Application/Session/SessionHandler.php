@@ -52,7 +52,7 @@ final readonly class SessionHandler
             throw new InvalidSession('Cannot schedule a session for a film that is not in rotation');
         }
         $endsAt = $startsAt->modify('+' . $film['durationMinutes'] . ' minutes')->modify('+' . $this->cleaningMinutes . ' minutes');
-        $session = new CinemaSession(Uuid::v7(), Uuid::fromString($filmId), Uuid::fromString($hallId), $startsAt, $endsAt, $price);
+        $session = new CinemaSession(Uuid::v7(), Uuid::fromString($filmId), $hall, $startsAt, $endsAt, $price);
         $connection = $this->em->getConnection();
         $connection->beginTransaction();
         try {
