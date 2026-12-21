@@ -82,6 +82,33 @@ final class BookingControllerTest extends ApiTestCase
         self::assertSame(201, $this->book([[1, 1]])->getStatusCode());
     }
 
+    public function testOccupiedSeatsAreCountedWithoutScheduling(): void
+    {
+        $this->book([[1, 1], [1, 2]]);
+        // Подменить сервис можно только в новом контейнере, пока его никто не использовал.
+        self::ensureKernelShutdown();
+        $this->client = self::createClient();
+        self::getContainer()->set(SessionProvider::class, new class implements SessionProvider {
+            public function find(Uuid $id): ?Session
+            {
+                throw new SchedulingUnavailable();
+            }
+        });
+
+        self::assertSame(2, $this->occupiedSeats(self::SESSION));
+        self::assertSame(0, $this->occupiedSeats('01900000-0000-7000-8000-0000000000ff'));
+        $this->assertError($this->request('GET', '/api/v1/sessions/abc/occupied-seats'), 404, 'SESSION_NOT_FOUND');
+    }
+
+    public function testExpiredBookingDoesNotOccupySeats(): void
+    {
+        $this->book([[1, 1]]);
+        self::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->executeStatement("UPDATE booking SET expires_at = now() - interval '1 minute'");
+
+        self::assertSame(0, $this->occupiedSeats(self::SESSION));
+    }
+
     public function testStartedSessionCannotBeBooked(): void
     {
         $response = $this->book([[1, 1]], sessionId: StubSessionProvider::STARTED_SESSION_ID);
@@ -149,6 +176,13 @@ final class BookingControllerTest extends ApiTestCase
         }
 
         return $statuses;
+    }
+
+    private function occupiedSeats(string $sessionId): int
+    {
+        self::assertSame(200, $this->request('GET', '/api/v1/sessions/' . $sessionId . '/occupied-seats')->getStatusCode());
+
+        return $this->responseBody()['count'];
     }
 
     private function assertError(Response $response, int $status, string $code): void

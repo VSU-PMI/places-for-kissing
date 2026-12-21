@@ -33,6 +33,8 @@ spec:
               value: "http://scheduling:8080"
             - name: CATALOG_BASE_URL
               value: {{ .Values.catalogBaseUrl | quote }}
+            - name: SALES_BASE_URL
+              value: {{ .Values.salesBaseUrl | quote }}
             - name: CLEANING_MINUTES
               value: {{ .Values.cleaningMinutes | quote }}
           readinessProbe:

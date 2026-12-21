@@ -2,6 +2,8 @@ parameters:
     app.observability.service: scheduling
     env(EXPORT_DIR): '%kernel.project_dir%/var/export'
     env(CATALOG_BASE_URL): 'http://catalog-php:8080'
+    # Адрес sales: перед изменением или отменой сеанса проверяем, нет ли на него броней и билетов.
+    env(SALES_BASE_URL): 'http://sales-php:8080'
     env(CLEANING_MINUTES): '15'
     # Публичный ключ RS256 для проверки токенов, выпущенных сервисом auth.
     # PEM прямо в переменной (секрет Kubernetes) или путь к файлу (монтирование в Compose).
@@ -21,12 +23,17 @@ services:
     App\Infrastructure\Catalog\CatalogClient:
         arguments:
             $baseUrl: '%env(CATALOG_BASE_URL)%'
+    App\Infrastructure\Sales\SalesClient:
+        arguments:
+            $baseUrl: '%env(SALES_BASE_URL)%'
     App\Application\Session\SessionHandler:
         arguments:
             $cleaningMinutes: '%env(int:CLEANING_MINUTES)%'
 
 when@test:
     services:
-        # В тестах catalog не поднимается: фильмы отдаёт заглушка.
+        # В тестах catalog и sales не поднимаются: фильмы и брони отдают заглушки.
         App\Tests\Support\StubFilmProvider: ~
         App\Domain\Film\FilmProvider: '@App\Tests\Support\StubFilmProvider'
+        App\Tests\Support\StubSessionBookings: ~
+        App\Domain\Session\SessionBookings: '@App\Tests\Support\StubSessionBookings'

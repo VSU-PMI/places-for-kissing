@@ -47,6 +47,24 @@ class CinemaSession
         $this->price = $price;
     }
 
+    /**
+     * Равные значения не заменяются: новый объект с тем же значением Doctrine сочла бы изменением,
+     * и у сеанса без причины сменился бы последний редактор.
+     */
+    public function change(Uuid $filmId, Hall $hall, \DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, int $price): void
+    {
+        $this->filmId = $this->filmId->equals($filmId) ? $this->filmId : $filmId;
+        $this->hall = $hall;
+        $this->startsAt = $this->startsAt == $startsAt ? $this->startsAt : $startsAt;
+        $this->endsAt = $this->endsAt == $endsAt ? $this->endsAt : $endsAt;
+        $this->price = $price;
+    }
+
+    public function hasStarted(\DateTimeImmutable $now): bool
+    {
+        return $this->startsAt <= $now;
+    }
+
     public function id(): Uuid
     {
         return $this->id;

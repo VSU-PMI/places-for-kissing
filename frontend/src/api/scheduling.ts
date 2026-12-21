@@ -18,4 +18,7 @@ export const schedulingApi = {
   getSession: (id: string) => call<CinemaSession>(`/api/v1/sessions/${id}`),
   /** Сервер сам проверяет пересечение с другими сеансами зала (409 SESSION_ALREADY_OVERLAPS). */
   createSession: (input: SessionInput) => call<CinemaSession>('/api/v1/sessions', { method: 'POST', body: input }),
+  /** Изменить и отменить можно только будущий сеанс без броней и билетов (409 SESSION_HAS_BOOKINGS). */
+  updateSession: (id: string, input: SessionInput) => call<CinemaSession>(`/api/v1/sessions/${id}`, { method: 'PUT', body: input }),
+  cancelSession: (id: string) => call<void>(`/api/v1/sessions/${id}`, { method: 'DELETE' }),
 };

@@ -52,6 +52,40 @@ paths:
           $ref: '#/components/responses/SessionNotFound'
         '503':
           $ref: '#/components/responses/SchedulingUnavailable'
+  /api/v1/sessions/{sessionId}/occupied-seats:
+    parameters:
+    - name: sessionId
+      in: path
+      required: true
+      description: Сеанс из `scheduling`
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - seats
+      operationId: countOccupiedSeats
+      summary: Число занятых мест сеанса
+      description: >-
+        Доступно без входа. Считаются проданные места и места в действующих бронях.
+        Нужно `scheduling` перед изменением и отменой сеанса, поэтому сам `sales` к `scheduling` здесь не обращается:
+        для сеанса, которого нет, ответ 0.
+      responses:
+        '200':
+          description: Число занятых мест
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - count
+                properties:
+                  count:
+                    type: integer
+                    minimum: 0
+        '404':
+          $ref: '#/components/responses/SessionNotFound'
   /api/v1/bookings:
     post:
       tags:

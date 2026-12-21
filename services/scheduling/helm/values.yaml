@@ -4,6 +4,7 @@ imagePullPolicy: IfNotPresent
 imagePullSecrets: []
 existingSecret: scheduling-env
 catalogBaseUrl: http://catalog:8080
+salesBaseUrl: http://sales:8080
 cleaningMinutes: 15
 export:
   enabled: false

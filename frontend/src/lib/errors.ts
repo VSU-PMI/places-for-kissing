@@ -10,7 +10,8 @@ const MESSAGES: Record<string, string> = {
   SEAT_ALREADY_TAKEN: 'Одно из выбранных мест уже занято. Выберите другие места.',
   SEAT_NOT_FOUND: 'Такого места нет в этом зале.',
   SESSION_NOT_FOUND: 'Сеанс не найден.',
-  SESSION_ALREADY_STARTED: 'Сеанс уже начался, купить билеты нельзя.',
+  SESSION_ALREADY_STARTED: 'Сеанс уже начался, это действие недоступно.',
+  SESSION_HAS_BOOKINGS: 'На сеанс есть брони или билеты, изменить или отменить его нельзя.',
   SCHEDULING_UNAVAILABLE: 'Расписание сейчас недоступно. Попробуйте позже.',
   BOOKING_NOT_FOUND: 'Бронь не найдена.',
   BOOKING_EXPIRED: 'Время брони истекло, места освобождены. Выберите места заново.',
@@ -25,6 +26,7 @@ const MESSAGES: Record<string, string> = {
   MALFORMED_REQUEST: 'Сервер не смог прочитать запрос.',
   SESSION_ALREADY_OVERLAPS: 'В этом зале в это время уже идёт другой сеанс.',
   INVALID_SESSION: 'Сеанс нельзя назначить: начало в прошлом, цена не больше нуля или фильм снят с проката.',
+  SALES_UNAVAILABLE: 'Не удалось проверить брони на сеанс. Попробуйте позже.',
   CATALOG_UNAVAILABLE: 'Каталог фильмов сейчас недоступен. Попробуйте позже.',
   HALL_NOT_FOUND: 'Зал не найден.',
 };
