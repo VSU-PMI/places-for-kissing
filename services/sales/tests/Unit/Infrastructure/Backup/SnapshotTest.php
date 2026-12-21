@@ -61,6 +61,12 @@ final class SnapshotTest extends TestCase
         yield 'other version' => ['{"format":"cinema-export","version":2,"service":"sales","exportedAt":"2026-12-10T09:00:00Z","tables":{}}'];
         yield 'other service' => ['{"format":"cinema-export","version":1,"service":"catalog","exportedAt":"2026-12-10T09:00:00Z","tables":{}}'];
         yield 'bad date' => ['{"format":"cinema-export","version":1,"service":"sales","exportedAt":"yesterday-ish","tables":{}}'];
+        yield 'no date' => ['{"format":"cinema-export","version":1,"service":"sales","tables":{}}'];
+        yield 'empty date' => ['{"format":"cinema-export","version":1,"service":"sales","exportedAt":"","tables":{}}'];
+        yield 'date not a string' => ['{"format":"cinema-export","version":1,"service":"sales","exportedAt":20261210,"tables":{}}'];
+        yield 'date with offset instead of Z' => ['{"format":"cinema-export","version":1,"service":"sales","exportedAt":"2026-12-10T12:00:00+03:00","tables":{}}'];
+        yield 'date without time zone' => ['{"format":"cinema-export","version":1,"service":"sales","exportedAt":"2026-12-10T09:00:00","tables":{}}'];
+        yield 'impossible date' => ['{"format":"cinema-export","version":1,"service":"sales","exportedAt":"2026-02-31T09:00:00Z","tables":{}}'];
         yield 'no tables' => ['{' . $header . '}'];
         yield 'rows not a list' => ['{' . $header . ',"tables":{"t":{"a":1}}}'];
         yield 'row not an object' => ['{' . $header . ',"tables":{"t":[[1,2]]}}'];
