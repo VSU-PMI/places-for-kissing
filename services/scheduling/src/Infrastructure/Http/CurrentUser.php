@@ -6,6 +6,7 @@ namespace App\Infrastructure\Http;
 
 use App\Infrastructure\Security\InvalidToken;
 use App\Infrastructure\Security\JwtVerifier;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -16,6 +17,7 @@ final readonly class CurrentUser
 {
     public function __construct(
         private JwtVerifier $verifier,
+        private Connection $connection,
     ) {
     }
 
@@ -34,6 +36,9 @@ final readonly class CurrentUser
         } catch (InvalidToken) {
             throw new Unauthorized();
         }
+
+        // Триггеры аудита берут автора изменений из этой настройки соединения.
+        $this->connection->executeQuery("SELECT set_config('audit.actor', ?, false)", [(string) $verified->userId]);
 
         return new Actor($verified->userId, $verified->role);
     }

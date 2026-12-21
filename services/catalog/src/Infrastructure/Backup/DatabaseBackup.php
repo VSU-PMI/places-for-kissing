@@ -18,7 +18,7 @@ final readonly class DatabaseBackup
      * Таблицы сервиса: сначала те, на которые ссылаются другие. Новую таблицу нужно добавить сюда,
      * иначе она не попадёт в выгрузку; это проверяет интеграционный тест.
      */
-    public const array TABLES = ['genre', 'person', 'film', 'film_genre', 'film_person'];
+    public const array TABLES = ['genre', 'person', 'film', 'film_genre', 'film_person', 'audit_log'];
 
     public function __construct(
         private Connection $connection,
@@ -75,6 +75,8 @@ final readonly class DatabaseBackup
 
         $this->connection->beginTransaction();
         try {
+            // Восстановление возвращает поля аудита и журнал как были, новых записей не создаёт.
+            $this->connection->executeStatement("SET LOCAL audit.enabled = 'off'");
             // Пока идёт восстановление, никто не должен менять эти таблицы.
             $this->connection->executeStatement(sprintf('LOCK TABLE %s IN ACCESS EXCLUSIVE MODE', implode(', ', self::TABLES)));
 

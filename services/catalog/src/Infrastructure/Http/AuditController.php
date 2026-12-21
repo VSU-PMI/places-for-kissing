@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Http;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Журнал изменений (п. 6 ТЗ). Доступен только администратору.
+ */
+#[Route('/api/v1/audit', name: 'audit_')]
+final readonly class AuditController
+{
+    /** Тип в адресе → таблица. */
+    private const array TABLES = ['film' => 'film'];
+
+    public function __construct(
+        private Connection $connection,
+        private CurrentUser $currentUser,
+    ) {
+    }
+
+    #[Route('/{type}', name: 'journal', requirements: ['type' => 'film'], methods: ['GET'])]
+    public function journal(string $type, Request $request): Response
+    {
+        $this->currentUser->requireRole($request, 'admin');
+        $limit = filter_var($request->query->get('limit', '50'), \FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 200]]);
+        $offset = filter_var($request->query->get('offset', '0'), \FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($limit === false || $offset === false) {
+            throw new ValidationFailed('limit must be from 1 to 200, offset must not be negative');
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT * FROM audit_log WHERE entity_type = ? ORDER BY changed_at DESC, id LIMIT ? OFFSET ?',
+            [$type, $limit, $offset],
+            [ParameterType::STRING, ParameterType::INTEGER, ParameterType::INTEGER],
+        );
+
+        return new ApiJsonResponse(['items' => array_map(self::entry(...), $rows)]);
+    }
+
+    #[Route('/{type}/{id}', name: 'record', requirements: ['type' => 'film'], methods: ['GET'])]
+    public function record(string $type, string $id, Request $request): Response
+    {
+        $this->currentUser->requireRole($request, 'admin');
+        if (!Uuid::isValid($id)) {
+            throw new ValidationFailed('id must be a UUID');
+        }
+
+        $record = $this->connection->fetchAssociative(
+            sprintf('SELECT created_by, created_at, updated_by, updated_at FROM %s WHERE id = ?', self::TABLES[$type]),
+            [$id],
+        );
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT * FROM audit_log WHERE entity_type = ? AND entity_id = ? ORDER BY changed_at, id',
+            [$type, $id],
+        );
+
+        return new ApiJsonResponse([
+            'createdBy' => $record['created_by'] ?? null,
+            'createdAt' => $record ? self::date($record['created_at']) : null,
+            'updatedBy' => $record['updated_by'] ?? null,
+            'updatedAt' => $record ? self::date($record['updated_at']) : null,
+            'history' => array_map(self::entry(...), $rows),
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private static function entry(array $row): array
+    {
+        return [
+            'id' => $row['id'],
+            'entityType' => $row['entity_type'],
+            'entityId' => $row['entity_id'],
+            'action' => $row['action'],
+            'actor' => $row['actor'],
+            'changedAt' => self::date($row['changed_at']),
+            'changes' => json_decode($row['changes'], false, 512, \JSON_THROW_ON_ERROR),
+        ];
+    }
+
+    private static function date(string $value): string
+    {
+        return (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+    }
+}

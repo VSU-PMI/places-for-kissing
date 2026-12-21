@@ -58,7 +58,7 @@ final class BackupCommandsTest extends KernelTestCase
         $this->runCommand('app:export', ['--dir' => $this->dir]);
         $before = $this->tables();
 
-        $this->connection->executeStatement('TRUNCATE ticket, booking CASCADE');
+        $this->connection->executeStatement('TRUNCATE ticket, booking, audit_log CASCADE');
         $restore = $this->runCommand('app:restore', ['file' => $this->exportedFile()]);
 
         self::assertSame(0, $restore->getStatusCode(), $restore->getDisplay());
@@ -69,7 +69,7 @@ final class BackupCommandsTest extends KernelTestCase
     {
         $this->createBookings();
         $this->runCommand('app:export', ['--dir' => $this->dir]);
-        $this->connection->executeStatement('TRUNCATE ticket, booking CASCADE');
+        $this->connection->executeStatement('TRUNCATE ticket, booking, audit_log CASCADE');
         $this->runCommand('app:restore', ['file' => $this->exportedFile()]);
 
         $this->expectException(\Doctrine\DBAL\Exception\UniqueConstraintViolationException::class);
@@ -143,7 +143,7 @@ final class BackupCommandsTest extends KernelTestCase
             self::getContainer()->get(EntityManagerInterface::class)->getMetadataFactory()->getAllMetadata(),
         );
 
-        self::assertEqualsCanonicalizing($mapped, DatabaseBackup::TABLES, 'Новую таблицу нужно добавить в DatabaseBackup::TABLES');
+        self::assertEqualsCanonicalizing([...$mapped, 'audit_log'], DatabaseBackup::TABLES, 'Новую таблицу нужно добавить в DatabaseBackup::TABLES');
     }
 
     /**
