@@ -113,7 +113,11 @@ class Film
         $this->description = $description;
         $this->ageRating = $ageRating;
 
-        $this->genres->clear();
+        // Не clear(): он удалил бы и вставил заново все строки film_genre, даже если жанры не изменились.
+        // После поштучной замены Doctrine сравнивает состав с прежним и записывает только разницу.
+        foreach ($this->genres->toArray() as $genre) {
+            $this->genres->removeElement($genre);
+        }
         foreach ($genres as $genre) {
             $this->genres->add($genre);
         }
