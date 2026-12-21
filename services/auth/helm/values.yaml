@@ -1,0 +1,11 @@
+imageRepository: ghcr.io/vsu-pmi/places-for-kissing/auth
+imageTag: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+existingSecret: auth-env
+export:
+  enabled: false
+  schedule: "0 3 * * 0"
+  timeZone: Europe/Moscow
+  storage: 1Gi
+  retentionCount: 4

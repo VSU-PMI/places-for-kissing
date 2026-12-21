@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scheduling
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scheduling
+  template:
+    metadata:
+      labels:
+        app: scheduling
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: scheduling
+          image: {{ printf "%s:%s" .Values.imageRepository .Values.imageTag | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: {{ .Values.existingSecret }}
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: APP_DEBUG
+              value: "0"
+            - name: DEFAULT_URI
+              value: "http://scheduling:8080"
+            - name: CATALOG_BASE_URL
+              value: {{ .Values.catalogBaseUrl | quote }}
+            - name: SALES_BASE_URL
+              value: {{ .Values.salesBaseUrl | quote }}
+            - name: CLEANING_MINUTES
+              value: {{ .Values.cleaningMinutes | quote }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080

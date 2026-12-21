@@ -1,0 +1,207 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Prepare service list
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.services.outputs.list }}
+    steps:
+      - id: services
+        run: echo 'list=["catalog","sales","auth","scheduling"]' >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests (${{ matrix.service }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.prepare.outputs.services) }}
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/${{ matrix.service }}?serverVersion=16&charset=utf8
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ${{ matrix.service }}_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql
+          coverage: none
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Run unit tests
+        run: composer test:unit
+      - name: Apply test migrations
+        run: php bin/console doctrine:migrations:migrate --env=test --no-interaction
+      - name: Run integration tests
+        run: composer test:integration
+
+  publish:
+    name: Publish ${{ matrix.service }} to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [prepare, tests]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.prepare.outputs.services) }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish image
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          image="$registry/$SERVICE:$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$image" "services/$SERVICE"
+          docker push "$image"
+          docker buildx imagetools inspect "$image" >/dev/null
+
+  verify-deploy:
+    name: Verify Helm deployment in kind
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NAMESPACE: places-for-kissing
+      KIND_CLUSTER: ci
+      SERVICES: ${{ join(fromJSON(needs.prepare.outputs.services), ' ') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v5.1.0
+        with:
+          version: v4.3.3
+      - uses: azure/setup-kubectl@v5.2.0
+        with:
+          version: v1.37.0
+      - name: Create temporary cluster
+        run: |
+          curl --fail --silent --show-error --location \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 \
+            --output "$RUNNER_TEMP/kind"
+          printf '%s  %s\n' aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d "$RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name "$KIND_CLUSTER" --wait 120s
+          kubectl create namespace "$NAMESPACE"
+      - name: Prepare secrets
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          auth_dir=$(mktemp -d)
+          jwt_dir=$(mktemp -d)
+          trap 'rm -rf "$auth_dir" "$jwt_dir"' EXIT
+          # Пара ключей RS256 на весь прогон: auth подписывает приватным, catalog проверяет публичным.
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$jwt_dir/private.pem" 2>/dev/null
+          openssl rsa -in "$jwt_dir/private.pem" -pubout -out "$jwt_dir/public.pem" 2>/dev/null
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$auth_dir/config.json"
+          printf '%s' "$GHCR_TOKEN" | docker --config "$auth_dir" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          kubectl -n "$NAMESPACE" create secret generic ghcr \
+            --type=kubernetes.io/dockerconfigjson \
+            --from-file=".dockerconfigjson=$auth_dir/config.json"
+          for service in $SERVICES; do
+            password=$(openssl rand -hex 24)
+            app_secret=$(openssl rand -hex 32)
+            secret_args=(
+              --from-literal="POSTGRES_PASSWORD=$password"
+              --from-literal="APP_SECRET=$app_secret"
+              --from-literal="DATABASE_URL=postgresql://$service:$password@$service-postgres:5432/$service?serverVersion=16&charset=utf8"
+            )
+            case "$service" in
+              auth)
+                # auth подписывает токены приватным ключом RS256.
+                kubectl -n "$NAMESPACE" create secret generic auth-env \
+                  "${secret_args[@]}" \
+                  --from-file=JWT_PRIVATE_KEY="$jwt_dir/private.pem" \
+                  --from-file=JWT_PUBLIC_KEY="$jwt_dir/public.pem"
+                ;;
+              catalog|sales|scheduling)
+                # catalog, sales и scheduling проверяют токены auth публичным ключом.
+                kubectl -n "$NAMESPACE" create secret generic "$service-env" \
+                  "${secret_args[@]}" \
+                  --from-file=JWT_PUBLIC_KEY="$jwt_dir/public.pem"
+                ;;
+              *)
+                kubectl -n "$NAMESPACE" create secret generic "$service-env" "${secret_args[@]}"
+                ;;
+            esac
+          done
+      - name: Install PostgreSQL releases
+        run: |
+          for service in $SERVICES; do
+            helm upgrade --install "$service-postgres" deploy/helm/postgresql --namespace "$NAMESPACE" \
+              --set-string "database=$service" --set-string "existingSecret=$service-env" \
+              --wait --timeout 2m
+          done
+      - name: Install application releases
+        run: |
+          for service in $SERVICES; do
+            helm upgrade --install "$service" "services/$service/helm" --namespace "$NAMESPACE" \
+              --set-string "imageRepository=ghcr.io/${GITHUB_REPOSITORY,,}/$service" \
+              --set-string "imageTag=$GITHUB_SHA" \
+              --set 'imagePullSecrets[0].name=ghcr' \
+              --wait --wait-for-jobs --timeout 5m
+          done
+      - name: Check application health through Kubernetes Services
+        run: |
+          kubectl -n "$NAMESPACE" exec deployment/catalog -- php -r '
+          foreach (array_slice($argv, 1) as $service) {
+              $url = "http://{$service}:8080/health";
+              $body = file_get_contents($url, false, stream_context_create([
+                  "http" => ["timeout" => 10, "ignore_errors" => true],
+              ]));
+              $status = $http_response_header[0] ?? "no HTTP response";
+              echo $status, " ", $url, PHP_EOL;
+              if ($body === false || !preg_match("/^HTTP\/\S+ 200(?: |$)/", $status)) {
+                  exit(1);
+              }
+          }
+          ' $SERVICES
+      - name: Show Kubernetes diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" get pods,jobs,pvc,services -o wide || true
+          kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp || true
+      - name: Delete temporary cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then
+            "$RUNNER_TEMP/kind" delete cluster --name "$KIND_CLUSTER"
+          fi

@@ -1,0 +1,59 @@
+# Шаблон: переменные ${...} подставляет entrypoint образа nginx при старте контейнера.
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+
+    # Адреса сервисов задаются переменными, поэтому nginx разрешает имена при запросе, а не при старте.
+    # Благодаря этому контейнер запускается, даже если какой-то из сервисов ещё не поднялся.
+    resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
+
+    location ~ ^/(?:auth|catalog|sales|scheduling)-api/metrics/?$ {
+        return 404;
+    }
+
+    location /auth-api/ {
+        set $upstream "${AUTH_UPSTREAM}";
+        rewrite ^/auth-api/(.*)$ /$1 break;
+        proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /catalog-api/ {
+        set $upstream "${CATALOG_UPSTREAM}";
+        rewrite ^/catalog-api/(.*)$ /$1 break;
+        proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /sales-api/ {
+        set $upstream "${SALES_UPSTREAM}";
+        rewrite ^/sales-api/(.*)$ /$1 break;
+        proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /scheduling-api/ {
+        set $upstream "${SCHEDULING_UPSTREAM}";
+        rewrite ^/scheduling-api/(.*)$ /$1 break;
+        proxy_pass $upstream;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # Одностраничное приложение: любые адреса интерфейса отдают index.html.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}

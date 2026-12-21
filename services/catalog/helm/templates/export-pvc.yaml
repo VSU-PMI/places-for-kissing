@@ -1,0 +1,11 @@
+{{- if .Values.export.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catalog-backups
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.export.storage | quote }}
+{{- end }}

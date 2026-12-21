@@ -1,0 +1,5 @@
+apiVersion: v2
+name: observability
+description: PFK logs and metrics
+type: application
+version: 0.1.0

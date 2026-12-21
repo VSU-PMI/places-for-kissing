@@ -1,0 +1,11 @@
+imageRepository: ghcr.io/vsu-pmi/places-for-kissing/frontend
+imageTag: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+upstreams:
+  auth: ""
+  catalog: ""
+  sales: ""
+  scheduling: ""
+# DNS кластера, нужен nginx для проксирования по имени сервиса.
+dnsResolver: kube-dns.kube-system.svc.cluster.local
