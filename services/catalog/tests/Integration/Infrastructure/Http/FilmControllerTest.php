@@ -376,6 +376,19 @@ final class FilmControllerTest extends ApiTestCase
         self::assertSame($film, $this->responseBody());
     }
 
+    public function testUpdateReturnsGenresByNameAfterReplacingOne(): void
+    {
+        $action = $this->createGenre('Боевик');
+        $drama = $this->createGenre('Драма');
+        $crime = $this->createGenre('Криминал');
+        $id = $this->createFilm(['genreIds' => [$drama, $crime]]);
+
+        // Добавленный Боевик по алфавиту стоит раньше оставшейся Драмы.
+        $this->request('PUT', '/api/v1/films/' . $id, self::filmInput(['genreIds' => [$drama, $action]]));
+
+        self::assertSame(['Боевик', 'Драма'], array_column($this->responseBody()['genres'], 'name'));
+    }
+
     public function testUpdateCanClearGenresAndPeople(): void
     {
         $id = $this->createFilm([

@@ -82,6 +82,32 @@ final class DoctrineFilmRepositoryTest extends KernelTestCase
         self::assertSame(['Вивика А. Фокс', 'Ума Турман', 'Квентин Тарантино'], self::names($updated->actors()));
     }
 
+    public function testUpdateWritesOnlyChangedGenres(): void
+    {
+        $action = $this->genre('Боевик');
+        $drama = $this->genre('Драма');
+        $crime = $this->genre('Криминал');
+        $film = $this->film('Убить Билла', [$drama, $crime], [], []);
+        $before = $this->genreRowVersions($film);
+
+        $saved = $this->reload($film);
+        // Драма остаётся, Криминал уходит, Боевик добавляется.
+        $saved->update(
+            $saved->title(),
+            $saved->durationMinutes(),
+            $saved->description(),
+            $saved->ageRating(),
+            [$this->reloadGenre($action), $this->reloadGenre($drama)],
+            [],
+            [],
+        );
+        $this->films->save($saved);
+
+        $after = $this->genreRowVersions($film);
+        self::assertEqualsCanonicalizing([(string) $action->id(), (string) $drama->id()], array_keys($after));
+        self::assertSame($before[(string) $drama->id()], $after[(string) $drama->id()], 'Строка оставшегося жанра не должна перезаписываться');
+    }
+
     public function testSearchesByTitleWithCombinedFilters(): void
     {
         $action = $this->genre('Боевик');
@@ -165,6 +191,19 @@ final class DoctrineFilmRepositoryTest extends KernelTestCase
         self::assertNotNull($reloaded);
 
         return $reloaded;
+    }
+
+    /**
+     * Номер транзакции, записавшей строку (xmin): если строку удалить и вставить заново, он изменится.
+     *
+     * @return array<string, string> идентификатор жанра → xmin
+     */
+    private function genreRowVersions(Film $film): array
+    {
+        return $this->entityManager->getConnection()->fetchAllKeyValue(
+            'SELECT genre_id, xmin::text FROM film_genre WHERE film_id = ?',
+            [(string) $film->id()],
+        );
     }
 
     private function reloadGenre(Genre $genre): Genre
